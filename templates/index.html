@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fuel Price Tracker PH</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+    <div id="loading-overlay">
+        <div class="spinner"></div>
+        <p>RETRIVEING 2026 POSTED RATES...</p>
+    </div>
+
+    <div class="container">
+        <header>
+            <h1>FUEL PRICE <span class="highlight">PH</span></h1>
+        </header>
+
+        <div class="price-grid">
+            <div class="price-card">
+                <span class="label">PREMIUM 95</span>
+                <div class="value" id="premiumPrice">--.--</div>
+            </div>
+            <div class="price-card">
+                <span class="label">REGULAR 91</span>
+                <div class="value" id="regularPrice">--.--</div>
+            </div>
+            <div class="price-card">
+                <span class="label">DIESEL</span>
+                <div class="value" id="dieselPrice">--.--</div>
+            </div>
+        </div>
+
+        <div class="station-list-container">
+            <h3>STATION COMPARISON</h3>
+            <div id="stationPrices">
+                </div>
+        </div>
+
+        <footer>
+            <div class="meta-item">SOURCE: <span id="dataSource">---</span></div>
+            <div class="meta-item">UPDATED: <span id="lastUpdated">---</span></div>
+        </footer>
+    </div>
+
+    <script src="/static/js/script.js"></script>
+</body>
+</html>
