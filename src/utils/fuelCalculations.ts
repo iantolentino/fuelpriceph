@@ -7,7 +7,7 @@ import type {
   TransportMode,
   VehicleImpactInput,
   VehicleImpactResult,
-} from '../types/fuel';
+} from '../types/fuel.js';
 
 export function formatPhp(amount: number, showSign = false): string {
   const absFormatted = Math.abs(amount).toFixed(2);

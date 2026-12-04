@@ -1,9 +1,9 @@
-import { PH_CITY_FUEL_DATA } from '../data/luzonFuelData';
+import { PH_CITY_FUEL_DATA } from '../data/luzonFuelData.js';
 import type {
   CityFuelEntry,
   NewsHeadline,
   NewsTopicGroup,
-} from '../types/fuel';
+} from '../types/fuel.js';
 import {
   type CityMatcherSpec,
   discoverLatestDoePdfUrl,
@@ -12,12 +12,12 @@ import {
   type ParsedDoeCityFuel,
   parseDoeCityPrices,
   parseGlobalPetrolPricesHtml,
-} from '../utils/doePdfParser';
+} from '../utils/doePdfParser.js';
 import {
   NEWS_TOPIC_DEFINITIONS,
   parseGoogleNewsRss,
   summarizeHeadlinesDirection,
-} from '../utils/newsParser';
+} from '../utils/newsParser.js';
 
 export interface LiveLuzonSnapshot {
   cities: CityFuelEntry[];

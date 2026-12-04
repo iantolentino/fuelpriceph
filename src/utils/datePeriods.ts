@@ -1,4 +1,4 @@
-import type { FuelPriceSnapshot } from '../types/fuel';
+import type { FuelPriceSnapshot } from '../types/fuel.js';
 
 export type DatePeriodId = 'w-3' | 'w-2' | 'w-1' | 'current' | 'next';
 

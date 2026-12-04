@@ -3,7 +3,7 @@ import type {
   NewsHeadline,
   NewsTopicId,
   PriceDirection,
-} from '../types/fuel';
+} from '../types/fuel.js';
 
 export interface NewsTopicDefinition {
   id: NewsTopicId;

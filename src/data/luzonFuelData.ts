@@ -1,4 +1,4 @@
-import type { CityFuelEntry, IslandGroup, PhilippineRegionId } from '../types/fuel';
+import type { CityFuelEntry, IslandGroup, PhilippineRegionId } from '../types/fuel.js';
 
 export const ISLAND_GROUPS: IslandGroup[] = ['Luzon', 'Visayas', 'Mindanao'];
 

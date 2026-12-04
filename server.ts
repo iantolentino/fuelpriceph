@@ -6,16 +6,16 @@ import { GoogleGenAI } from '@google/genai';
 import {
   fetchTopicFuelNews,
   getLiveDoeLuzonSnapshot,
-} from './src/server/liveLuzonService';
-import type { CityFuelEntry } from './src/types/fuel';
-import { computeDirectionFromDeltas, searchLuzonCities } from './src/utils/fuelCalculations';
-import { summarizeHeadlinesDirection } from './src/utils/newsParser';
+} from './src/server/liveLuzonService.js';
+import type { CityFuelEntry } from './src/types/fuel.js';
+import { computeDirectionFromDeltas, searchLuzonCities } from './src/utils/fuelCalculations.js';
+import { summarizeHeadlinesDirection } from './src/utils/newsParser.js';
 import type {
   LiveFuelResult,
   NewsHeadline,
   PriceDirection,
   ProviderPreference,
-} from './src/types/fuel';
+} from './src/types/fuel.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
