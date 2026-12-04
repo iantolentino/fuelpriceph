@@ -1,0 +1,171 @@
+export type FuelKind = 'diesel' | 'unleaded' | 'premium';
+
+export type TransportMode = 'car' | 'motorcycle' | 'commuter';
+
+export type PriceDirection = 'up' | 'down' | 'hold';
+
+export type IslandGroup = 'Luzon' | 'Visayas' | 'Mindanao';
+
+export type PhilippineRegionId =
+  | 'NCR'
+  | 'CAR'
+  | 'Region I'
+  | 'Region II'
+  | 'Region III'
+  | 'Region IV-A'
+  | 'Region IV-B'
+  | 'Region V'
+  | 'Region VI'
+  | 'Region VII'
+  | 'Region VIII'
+  | 'Region IX'
+  | 'Region X'
+  | 'Region XI'
+  | 'Region XII'
+  | 'Region XIII';
+
+export type LuzonRegionId = PhilippineRegionId;
+
+export interface FuelPriceSnapshot {
+  diesel: number;
+  unleaded: number;
+  premium: number;
+  dieselRange: [number, number];
+  unleadedRange: [number, number];
+  premiumRange: [number, number];
+  lastUpdated: string;
+  weeklyTrend: Array<{
+    weekLabel: string;
+    diesel: number;
+    unleaded: number;
+    premium: number;
+  }>;
+}
+
+export interface ForecastDriver {
+  title: string;
+  impact: PriceDirection;
+  detail: string;
+}
+
+export type NewsTopicId = 'adjustments' | 'diesel' | 'gasoline' | 'doe-luzon';
+
+export interface NewsHeadline {
+  title: string;
+  source: string;
+  url: string;
+  publishedAt: string;
+  signal: PriceDirection;
+  topicId?: NewsTopicId;
+}
+
+export interface NewsTopicGroup {
+  id: NewsTopicId;
+  label: string;
+  description: string;
+  items: NewsHeadline[];
+}
+
+export interface FuelForecast {
+  direction: PriceDirection;
+  confidence: 'high' | 'moderate' | 'low';
+  confidencePercent: number;
+  estimatedDeltaPhp: {
+    diesel: number;
+    unleaded: number;
+    premium: number;
+  };
+  effectiveWindow: string;
+  summary: string;
+  drivers: ForecastDriver[];
+  newsHeadlines: NewsHeadline[];
+}
+
+export interface CityFuelEntry {
+  id: string;
+  city: string;
+  province: string;
+  island: IslandGroup;
+  region: PhilippineRegionId;
+  regionName: string;
+  aliases: string[];
+  prices: FuelPriceSnapshot;
+  forecast: FuelForecast;
+  stationBrands: string[];
+  notes: string;
+}
+
+export type WorkspacePage = 'forecast' | 'calculator' | 'index';
+
+export type ViewMode = 'lite' | 'detailed';
+
+export type ProviderPreference = 'rss' | 'gemini' | 'groq' | 'auto';
+
+export interface LiveFuelResult {
+  query: string;
+  resolvedLocation: string;
+  regionLabel: string;
+  fetchedAt: string;
+  providerUsed: 'groq' | 'gemini' | 'rss-live';
+  priceSourceLabel: string;
+  aiNotice?: string;
+  prices: {
+    diesel: number;
+    unleaded: number;
+    premium: number;
+    dieselRange?: string;
+    unleadedRange?: string;
+    premiumRange?: string;
+  };
+  nationalBenchmark?: {
+    dateLabel: string;
+    gasoline: number | null;
+    diesel: number | null;
+  };
+  forecast: {
+    direction: PriceDirection;
+    confidence: 'high' | 'moderate' | 'low';
+    confidencePercent: number;
+    estimatedDeltaPhp: {
+      diesel: number;
+      unleaded: number;
+      premium: number;
+    };
+    effectiveWindow: string;
+    summary: string;
+    drivers: ForecastDriver[];
+  };
+  headlines: NewsHeadline[];
+  topicFeeds: NewsTopicGroup[];
+  sources: Array<{
+    title: string;
+    uri: string;
+  }>;
+}
+
+export interface VehicleImpactInput {
+  mode: TransportMode;
+  fuelKind: FuelKind;
+  currentPrice: number;
+  deltaPhp: number;
+  tankLiters: number;
+  weeklyKm: number;
+  kmPerLiter: number;
+  commuterTripsPerWeek: number;
+  baseFarePhp: number;
+}
+
+export interface VehicleImpactResult {
+  mode: TransportMode;
+  fuelKind: FuelKind;
+  fullTankCost: number;
+  projectedFullTankCost: number;
+  fullTankDelta: number;
+  weeklyLiters: number;
+  weeklySpend: number;
+  projectedWeeklySpend: number;
+  weeklyDelta: number;
+  monthlySpend: number;
+  recommendation: string;
+  commuterNote: string;
+}

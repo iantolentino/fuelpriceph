@@ -1,0 +1,6 @@
+{
+  "name": "FuelPricePH",
+  "description": "Public Philippines & Luzon fuel price tracker with city search, news-driven price predictions, and Diesel, Unleaded, and Premium breakdowns for cars, motorcycles, and commuters.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

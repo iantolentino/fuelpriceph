@@ -1,37 +1,8 @@
-# --- Python Specific ---
-__pycache__/
-*.py[cod]
-*$py.class
-.env
-.venv
-env/
-venv/
-bin/
-lib/
-develop-eggs/
+node_modules/
+build/
 dist/
-eggs/
-lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-
-# --- Data & Logs ---
-# We ignore the JSON so your GitHub history doesn't get 
-# spammed with every price update.
-data/fuel_prices.json
-*.log
-
-# --- OS Specific ---
+coverage/
 .DS_Store
-Thumbs.db
-
-# --- IDE Specific ---
-.vscode/
-.idea/
-*.swp
-*.swo
+*.log
+.env*
+!.env.example
