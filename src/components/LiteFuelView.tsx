@@ -49,7 +49,7 @@ export const LiteFuelView: React.FC<LiteFuelViewProps> = ({
     {
       kind: 'diesel' as const,
       label: 'Diesel',
-      spec: 'Euro 4 Diesel',
+      spec: 'For jeepneys, trucks & SUVs',
       audience: 'Jeepneys & SUVs',
       price: activePeriod.prices.diesel,
       rangeText:
@@ -66,7 +66,7 @@ export const LiteFuelView: React.FC<LiteFuelViewProps> = ({
     {
       kind: 'unleaded' as const,
       label: 'Unleaded',
-      spec: 'RON 91 Unleaded',
+      spec: 'For most cars & motorcycles',
       audience: 'Cars & Motorcycles',
       price: activePeriod.prices.unleaded,
       rangeText:
@@ -83,7 +83,7 @@ export const LiteFuelView: React.FC<LiteFuelViewProps> = ({
     {
       kind: 'premium' as const,
       label: 'Premium',
-      spec: 'RON 95+ Premium',
+      spec: 'For high-performance engines',
       audience: 'Performance Cars',
       price: activePeriod.prices.premium,
       rangeText:
@@ -161,7 +161,7 @@ export const LiteFuelView: React.FC<LiteFuelViewProps> = ({
               className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mb-1.5"
             >
               <Calendar className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-              <span>Date Selector</span>
+              <span>Week</span>
             </label>
             <input
               id="lite-date-picker"

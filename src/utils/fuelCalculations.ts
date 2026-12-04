@@ -87,9 +87,9 @@ export function getDefaultPresetForMode(mode: TransportMode): {
   if (mode === 'motorcycle') {
     return {
       fuelKind: 'unleaded',
-      tankLiters: 4.5,
-      weeklyKm: 160,
-      kmPerLiter: 42,
+      tankLiters: 5.5,
+      weeklyKm: 120,
+      kmPerLiter: 43,
       commuterTripsPerWeek: 10,
       baseFarePhp: 15,
     };
@@ -121,20 +121,20 @@ export function calculateVehicleImpact(input: VehicleImpactInput): VehicleImpact
     const projectedWeeklySpend = Number(Math.max(0, weeklySpend + weeklyDelta).toFixed(2));
     const monthlySpend = Number((weeklySpend * 4.33).toFixed(2));
 
-    let recommendation = 'Fare baseline steady for your weekly commute.';
+    let recommendation = 'Fares should stay about the same this week.';
     if (input.deltaPhp >= 0.5) {
       recommendation =
         input.fuelKind === 'diesel'
-          ? 'Keep a small weekly buffer: diesel hikes put upward pressure on jeepney, UV Express, and bus operating costs.'
-          : 'Expect slight ride-hailing (TNVS/MC taxi) surge pressure during peak rush hours if gasoline rises.';
+          ? 'Diesel is going up, so jeepney, bus and UV Express fares may rise. Set aside a little extra.'
+          : 'Gas is going up, so Grab and motorcycle taxi rides may cost a bit more at rush hour.';
     } else if (input.deltaPhp <= -0.5) {
-      recommendation = 'Lower pump prices ease driver fuel costs and reduce peak-hour ride-hailing surge pressure.';
+      recommendation = 'A price rollback is coming, so rides may get slightly cheaper.';
     }
 
     const commuterNote =
       input.fuelKind === 'diesel'
-        ? 'Covers jeepneys, buses, and UV Express diesel-powered routes.'
-        : 'Covers tricycles, motorcycle taxis (Angkas/JoyRide/Move It), and TNVS cars.';
+        ? 'For jeepneys, buses and UV Express.'
+        : 'For tricycles, motorcycle taxis and Grab cars.';
 
     return {
       mode: input.mode,
@@ -163,20 +163,20 @@ export function calculateVehicleImpact(input: VehicleImpactInput): VehicleImpact
   const weeklyDelta = Number((projectedWeeklySpend - weeklySpend).toFixed(2));
   const monthlySpend = Number((weeklySpend * 4.33).toFixed(2));
 
-  let recommendation = 'Pump movement is mild; follow your regular refueling schedule.';
+  let recommendation = 'Prices barely change next week. Fill up as usual.';
   if (input.deltaPhp >= 0.25) {
     recommendation =
       input.mode === 'motorcycle'
-        ? `Top up before Tuesday 6:00 AM to save about ${formatPhp(Math.abs(fullTankDelta))} per full tank.`
-        : `Fill up before Tuesday 6:00 AM to save roughly ${formatPhp(Math.abs(fullTankDelta))} on a ${safeTank}L tank.`;
+        ? `Prices go up on Tuesday. Fill up before then to save about ${formatPhp(Math.abs(fullTankDelta))} per tank.`
+        : `Prices go up on Tuesday. Fill up before then to save about ${formatPhp(Math.abs(fullTankDelta))} per tank.`;
   } else if (input.deltaPhp <= -0.25) {
-    recommendation = `Hold off if your tank can wait until Tuesday 6:00 AM to catch the projected ${formatPhp(Math.abs(input.deltaPhp))}/L rollback.`;
+    recommendation = `A rollback of about ${formatPhp(Math.abs(input.deltaPhp))}/L is expected on Tuesday. If you can, wait until then to fill up.`;
   }
 
   const commuterNote =
     input.mode === 'car'
-      ? `Based on ${safeTank}L tank and ${safeKpl} km/L city-highway mix.`
-      : `Based on ${safeTank}L scooter/underbone tank and ${safeKpl} km/L efficiency.`;
+      ? ''
+      : '';
 
   return {
     mode: input.mode,

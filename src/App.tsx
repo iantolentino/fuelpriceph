@@ -3,7 +3,6 @@ import { CommuterCalculator } from './components/CommuterCalculator';
 import { ForecastPanel } from './components/ForecastPanel';
 import { FuelPriceStrip } from './components/FuelPriceStrip';
 import { Header } from './components/Header';
-import { LeftSidebar } from './components/LeftSidebar';
 import { LiteFuelView } from './components/LiteFuelView';
 import { LuzonIndexTable } from './components/LuzonIndexTable';
 import { RightSidebar } from './components/RightSidebar';
@@ -90,7 +89,7 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
   const [regionFilter, setRegionFilter] = useState<PhilippineRegionId | 'ALL'>('ALL');
   const [phCities, setPhCities] = useState<CityFuelEntry[]>(initialCities);
   const [selectedCityId, setSelectedCityId] = useState<string>(DEFAULT_CITY.id);
-  const [selectedFuel, setSelectedFuel] = useState<FuelKind>('diesel');
+  const [selectedFuel, setSelectedFuel] = useState<FuelKind>('unleaded');
   const [provider, setProvider] = useState<ProviderPreference>('rss');
 
   const [liveResult, setLiveResult] = useState<LiveFuelResult | null>(null);
@@ -179,7 +178,7 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
       {
         kind: 'diesel' as const,
         label: 'Diesel',
-        spec: 'Euro 4 Diesel',
+        spec: 'For jeepneys, trucks & SUVs',
         audience: 'Jeepneys & SUVs',
         price: activePrices.diesel,
         rangeText:
@@ -193,7 +192,7 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
       {
         kind: 'unleaded' as const,
         label: 'Unleaded',
-        spec: 'RON 91 Unleaded',
+        spec: 'For most cars & motorcycles',
         audience: 'Cars & Motorcycles',
         price: activePrices.unleaded,
         rangeText:
@@ -207,7 +206,7 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
       {
         kind: 'premium' as const,
         label: 'Premium',
-        spec: 'RON 95+ Premium',
+        spec: 'For high-performance engines',
         audience: 'Performance Cars',
         price: activePrices.premium,
         rangeText:
@@ -287,11 +286,6 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
     void fetchLivePrices(city.city, false);
   }
 
-  function handleFocusSearch() {
-    searchInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    searchInputRef.current?.focus();
-  }
-
   function handleChangeViewMode(nextMode: ViewMode) {
     setViewMode(nextMode);
     try {
@@ -300,14 +294,6 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
       // Ignore storage failures in restricted contexts
     }
   }
-
-  const providerLabel = liveResult
-    ? liveResult.providerUsed === 'groq'
-      ? 'Live DOE + PH News + Groq'
-      : liveResult.providerUsed === 'gemini'
-        ? 'Live DOE + Gemini Search'
-        : 'Live DOE + PH News RSS'
-    : selectedCity.prices.lastUpdated;
 
   const sourceBadge = liveResult?.priceSourceLabel || selectedCity.prices.lastUpdated;
 
@@ -335,7 +321,6 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
         onChangeViewMode={handleChangeViewMode}
         activePage={activePage}
         onSelectPage={setActivePage}
-        onFocusSearch={handleFocusSearch}
       />
 
       {viewMode === 'lite' ? (
@@ -372,19 +357,6 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
         </main>
       ) : (
         <main className="flex-1 min-h-0 max-w-[1440px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-3 flex flex-col lg:flex-row gap-3.5 lg:gap-4 lg:overflow-hidden">
-        {/* Left Sidebar: Desktop Navigation + Focus Metadata (bottom summary on mobile/tablet) */}
-        <LeftSidebar
-          activePage={activePage}
-          onSelectPage={setActivePage}
-          locationName={liveResult ? liveResult.resolvedLocation : selectedCity.city}
-          regionLabel={
-            liveResult
-              ? liveResult.regionLabel
-              : `${selectedCity.province} · ${selectedCity.region}`
-          }
-          stationBrands={selectedCity.stationBrands}
-          dataSourceText={providerLabel}
-        />
 
         {/* Center Workspace: Three-Part Pump Breakdown FIRST on Mobile, Tablet & Desktop */}
         <div className="order-1 lg:order-2 flex-1 min-w-0 min-h-0 flex flex-col gap-3.5 lg:gap-4 lg:overflow-hidden">
@@ -408,8 +380,8 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
             {(
               [
                 { id: 'forecast', label: 'Forecast' },
-                { id: 'calculator', label: 'Budget Calc' },
-                { id: 'index', label: 'PH Index' },
+                { id: 'calculator', label: 'Fuel Budget' },
+                { id: 'index', label: 'All Cities' },
               ] as const
             ).map((tab) => {
               const active = activePage === tab.id;
@@ -551,33 +523,8 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
       <footer className="py-2.5 lg:py-0 lg:h-10 shrink-0 border-t border-slate-800 bg-slate-900">
         <div className="max-w-[1440px] mx-auto h-full px-3 sm:px-5 lg:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-4 text-xs text-slate-400">
           <div className="truncate max-w-full">
-            FuelPricePH · Philippines DOE Pump Monitor (Luzon, Visayas &amp; Mindanao) · Auto-refreshes every 10 mins
+            Prices from the Department of Energy (DOE) · Updated every 10 minutes
           </div>
-          {viewMode === 'detailed' && (
-            <div className="hidden sm:flex items-center gap-4 shrink-0">
-              <button
-                type="button"
-                onClick={() => setActivePage('forecast')}
-                className="hover:text-white transition-colors cursor-pointer"
-              >
-                Price Forecast
-              </button>
-              <button
-                type="button"
-                onClick={() => setActivePage('calculator')}
-                className="hover:text-white transition-colors cursor-pointer"
-              >
-                Commuter Calc
-              </button>
-              <button
-                type="button"
-                onClick={() => setActivePage('index')}
-                className="hover:text-white transition-colors cursor-pointer"
-              >
-                PH Index
-              </button>
-            </div>
-          )}
         </div>
       </footer>
     </div>

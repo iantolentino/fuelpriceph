@@ -125,7 +125,7 @@ export const FuelPriceStrip: React.FC<FuelPriceStripProps> = ({
             id="pump-prices-heading"
             className="font-display text-base sm:text-lg font-bold text-white"
           >
-            Three-Part Pump Breakdown · <span className="text-sky-300">{locationHeading}</span>
+            Fuel prices in <span className="text-sky-300">{locationHeading}</span>
           </h1>
           {sourceBadge && (
             <span className="text-[11px] font-medium text-emerald-300 bg-emerald-950/60 border border-emerald-500/35 px-2 py-0.5 rounded-md">
@@ -133,11 +133,6 @@ export const FuelPriceStrip: React.FC<FuelPriceStripProps> = ({
             </span>
           )}
         </div>
-        {!liteMode && (
-          <p className="text-xs text-slate-400">
-            Tap Diesel, Unleaded, or Premium to sync the budget calculator
-          </p>
-        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
@@ -147,15 +142,15 @@ export const FuelPriceStrip: React.FC<FuelPriceStripProps> = ({
           const theme = FUEL_THEMES[item.kind];
           const deltaLabel = isHistoricalDate
             ? dir === 'up'
-              ? 'Weekly Hike'
+              ? 'went up'
               : dir === 'down'
-                ? 'Weekly Rollback'
-                : 'Steady'
+                ? 'went down'
+                : 'no change'
             : dir === 'up'
-              ? 'Projected Hike'
+              ? 'likely up next week'
               : dir === 'down'
-                ? 'Projected Rollback'
-                : 'Expected Hold';
+                ? 'likely down next week'
+                : 'no change expected';
 
           const deltaColor =
             dir === 'up'
@@ -207,8 +202,7 @@ export const FuelPriceStrip: React.FC<FuelPriceStripProps> = ({
               </div>
 
               <div className="pt-1.5 border-t border-white/10 flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                <span className="font-mono tabular-nums whitespace-nowrap shrink-0">{item.rangeText}</span>
-                <span className="text-right whitespace-nowrap">{item.audience}</span>
+                <span className="whitespace-nowrap shrink-0">Stations: <span className="font-mono tabular-nums">{item.rangeText}</span></span>
               </div>
             </button>
           );

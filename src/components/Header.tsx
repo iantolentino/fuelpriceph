@@ -6,7 +6,6 @@ interface HeaderProps {
   onChangeViewMode: (mode: ViewMode) => void;
   activePage: WorkspacePage;
   onSelectPage: (page: WorkspacePage) => void;
-  onFocusSearch: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -14,7 +13,6 @@ export const Header: React.FC<HeaderProps> = ({
   onChangeViewMode,
   activePage,
   onSelectPage,
-  onFocusSearch,
 }) => {
   return (
     <header className="h-14 shrink-0 bg-slate-950/95 text-slate-100 border-b border-slate-800">
@@ -42,7 +40,7 @@ export const Header: React.FC<HeaderProps> = ({
                 activePage === 'forecast' ? 'text-amber-300 underline' : ''
               }`}
             >
-              Price Forecast
+              Forecast
             </button>
             <button
               type="button"
@@ -51,7 +49,7 @@ export const Header: React.FC<HeaderProps> = ({
                 activePage === 'calculator' ? 'text-amber-300 underline' : ''
               }`}
             >
-              Commuter Calc
+              Fuel Budget
             </button>
             <button
               type="button"
@@ -60,7 +58,7 @@ export const Header: React.FC<HeaderProps> = ({
                 activePage === 'index' ? 'text-amber-300 underline' : ''
               }`}
             >
-              PH Index
+              All Cities
             </button>
           </nav>
         )}
@@ -81,7 +79,7 @@ export const Header: React.FC<HeaderProps> = ({
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              Lite Mode
+              Simple
             </button>
             <button
               type="button"
@@ -97,15 +95,6 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           </div>
 
-          {viewMode === 'detailed' && (
-            <button
-              type="button"
-              onClick={onFocusSearch}
-              className="min-h-[36px] lg:min-h-0 px-2.5 sm:px-3.5 py-1.5 text-xs sm:text-sm font-semibold text-slate-950 bg-sky-400 rounded-lg hover:bg-sky-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Check City
-            </button>
-          )}
         </div>
       </div>
     </header>

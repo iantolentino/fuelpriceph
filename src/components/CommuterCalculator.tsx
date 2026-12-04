@@ -24,9 +24,9 @@ interface CommuterCalculatorProps {
 }
 
 const MODE_TABS: Array<{ id: TransportMode; label: string; Icon: React.ElementType }> = [
-  { id: 'car', label: 'Car Driver', Icon: Car },
   { id: 'motorcycle', label: 'Motorcycle', Icon: Bike },
-  { id: 'commuter', label: 'Commuter / PUV', Icon: Bus },
+  { id: 'car', label: 'Car', Icon: Car },
+  { id: 'commuter', label: 'Commute', Icon: Bus },
 ];
 
 const FUEL_TABS: Array<{ id: FuelKind; label: string }> = [
@@ -42,10 +42,10 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
   selectedFuel,
   onSelectFuel,
 }) => {
-  const [mode, setMode] = useState<TransportMode>('car');
-  const [tankLiters, setTankLiters] = useState<number>(42);
-  const [weeklyKm, setWeeklyKm] = useState<number>(180);
-  const [kmPerLiter, setKmPerLiter] = useState<number>(11.5);
+  const [mode, setMode] = useState<TransportMode>('motorcycle');
+  const [tankLiters, setTankLiters] = useState<number>(5.5);
+  const [weeklyKm, setWeeklyKm] = useState<number>(120);
+  const [kmPerLiter, setKmPerLiter] = useState<number>(43);
   const [commuterTripsPerWeek, setCommuterTripsPerWeek] = useState<number>(12);
   const [baseFarePhp, setBaseFarePhp] = useState<number>(35);
 
@@ -87,15 +87,13 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
     >
       <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pb-4 border-b border-slate-800">
         <div>
-          <div className="text-xs text-slate-400">
-            Personal Budget &amp; Refuel Planner · {locationLabel}
-          </div>
           <h2
             id="commuter-calc-heading"
-            className="font-display text-lg sm:text-xl font-bold text-white mt-0.5"
+            className="font-display text-lg sm:text-xl font-bold text-white"
           >
-            Car, Motorcycle &amp; Commuter Impact
+            How much will I spend on fuel?
           </h2>
+          <div className="text-xs text-slate-400 mt-0.5">Using prices in {locationLabel}</div>
         </div>
 
         <div
@@ -130,7 +128,7 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
         <div className="xl:col-span-5 space-y-4">
           <div>
             <span className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Fuel Grade Used
+              Fuel type
             </span>
             <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-lg">
               {FUEL_TABS.map((tab) => {
@@ -161,7 +159,7 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
                   htmlFor="commuter-trips"
                   className="block text-xs font-medium text-slate-300 mb-1"
                 >
-                  Weekly Trips
+                  Rides per week
                 </label>
                 <input
                   id="commuter-trips"
@@ -178,7 +176,7 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
                   htmlFor="commuter-fare"
                   className="block text-xs font-medium text-slate-300 mb-1"
                 >
-                  Avg Fare (₱)
+                  Fare per ride (₱)
                 </label>
                 <input
                   id="commuter-fare"
@@ -192,13 +190,13 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <div>
                 <label
                   htmlFor="tank-liters"
                   className="block text-xs font-medium text-slate-300 mb-1"
                 >
-                  Tank (L)
+                  Tank size (liters)
                 </label>
                 <input
                   id="tank-liters"
@@ -216,7 +214,7 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
                   htmlFor="weekly-km"
                   className="block text-xs font-medium text-slate-300 mb-1"
                 >
-                  Weekly km
+                  Km driven per week
                 </label>
                 <input
                   id="weekly-km"
@@ -234,7 +232,7 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
                   htmlFor="km-per-liter"
                   className="block text-xs font-medium text-slate-300 mb-1"
                 >
-                  km / L
+                  Km per liter
                 </label>
                 <input
                   id="km-per-liter"
@@ -250,48 +248,50 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
             </div>
           )}
 
-          <p className="text-xs text-slate-400 leading-relaxed">{impact.commuterNote}</p>
+          {impact.commuterNote && (
+            <p className="text-xs text-slate-400 leading-relaxed">{impact.commuterNote}</p>
+          )}
         </div>
 
         <div className="xl:col-span-7 xl:border-l xl:border-slate-800 xl:pl-6 flex flex-col justify-between gap-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <div className="bg-slate-950/75 rounded-lg p-3.5 border border-slate-800">
               <div className="text-xs text-slate-400">
-                {mode === 'commuter' ? 'Per-Trip Baseline' : 'Current Full Tank'}
+                {mode === 'commuter' ? 'Per ride' : 'Full tank'}
               </div>
               <div className="font-mono tabular-nums text-xl font-bold text-white mt-1">
                 {formatPhp(impact.fullTankCost)}
               </div>
               <div className="text-xs text-slate-400 mt-0.5 font-mono tabular-nums">
-                Next wk: {formatPhp(impact.projectedFullTankCost)}
+                Next week: {formatPhp(impact.projectedFullTankCost)}
               </div>
             </div>
 
             <div className="bg-slate-950/75 rounded-lg p-3.5 border border-slate-800">
-              <div className="text-xs text-slate-400">Weekly Spend</div>
+              <div className="text-xs text-slate-400">Per week</div>
               <div className="font-mono tabular-nums text-xl font-bold text-white mt-1">
                 {formatPhp(impact.weeklySpend)}
               </div>
               <div className={`text-xs font-mono tabular-nums font-semibold mt-0.5 ${deltaColor}`}>
-                {formatPhp(impact.weeklyDelta, true)} / wk
+                {formatPhp(impact.weeklyDelta, true)} next week
               </div>
             </div>
 
             <div className="bg-slate-950/75 rounded-lg p-3.5 border border-slate-800">
-              <div className="text-xs text-slate-400">Monthly Budget</div>
+              <div className="text-xs text-slate-400">Per month</div>
               <div className="font-mono tabular-nums text-xl font-bold text-white mt-1">
                 {formatPhp(impact.monthlySpend)}
               </div>
               <div className="text-xs text-slate-400 mt-0.5 font-mono tabular-nums">
                 {mode === 'commuter'
-                  ? `${commuterTripsPerWeek} trips / wk`
-                  : `${impact.weeklyLiters} L / wk`}
+                  ? `${commuterTripsPerWeek} rides a week`
+                  : `${impact.weeklyLiters} liters a week`}
               </div>
             </div>
           </div>
 
           <div className="p-3.5 rounded-lg bg-sky-950/45 border border-sky-500/35">
-            <div className="text-xs font-semibold text-sky-200">Refuel &amp; Budget Timing Guidance</div>
+            <div className="text-xs font-semibold text-sky-200">Tip</div>
             <p className="text-xs sm:text-sm text-sky-100 mt-0.5">{impact.recommendation}</p>
           </div>
         </div>

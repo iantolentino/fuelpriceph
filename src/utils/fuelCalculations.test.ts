@@ -68,7 +68,7 @@ test('calculateVehicleImpact computes full tank and weekly delta for car and mot
     deltaPhp: -0.8,
   });
 
-  assert.equal(mcResult.fullTankCost, 270);
+  assert.equal(mcResult.fullTankCost, 330);
   assert.ok(mcResult.fullTankDelta < 0);
   assert.ok(mcResult.recommendation.includes('rollback'));
 });

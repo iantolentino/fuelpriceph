@@ -59,7 +59,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
           htmlFor="city-region-search"
           className="block font-display text-sm font-semibold text-white"
         >
-          Search PH City or Region
+          Find your city
         </label>
         <div className="relative">
           <Search
@@ -72,7 +72,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
             type="text"
             value={searchInput}
             onChange={(e) => onChangeSearch(e.target.value)}
-            placeholder="e.g. Angeles, Baguio, Cebu, Davao"
+            placeholder="Type a city, e.g. Cebu or Baguio"
             className="w-full min-h-[42px] lg:min-h-0 pl-9 pr-9 py-1.5 text-sm bg-slate-950 border border-slate-700 rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
           />
           {searchInput && (
@@ -96,16 +96,17 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
             className={`w-3.5 h-3.5 ${isFetchingLive ? 'animate-spin' : ''}`}
             aria-hidden="true"
           />
-          <span>{isFetchingLive ? 'Updating Prices...' : 'Search & Predict'}</span>
+          <span>{isFetchingLive ? 'Loading…' : 'Search'}</span>
         </button>
       </form>
 
+      {(serverCaps.geminiConfigured || serverCaps.groqConfigured) && (
       <div className="pt-2.5 border-t border-slate-800 space-y-1.5 shrink-0">
         <label
           htmlFor="forecast-engine-select"
           className="block text-xs font-semibold text-slate-300"
         >
-          Forecast Data Engine
+          Forecast made using
         </label>
         <select
           id="forecast-engine-select"
@@ -114,22 +115,23 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
           className="w-full min-h-[40px] lg:min-h-0 px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-amber-400"
         >
           <option value="rss">
-            1. Live Web &amp; News (Auto · 10m / Refresh)
+            Latest news (default)
           </option>
           <option value="gemini">
-            2. Built-in Gemini Search{serverCaps.geminiConfigured ? ' (Ready)' : ''}
+            Gemini AI{serverCaps.geminiConfigured ? '' : ' (not set up)'}
           </option>
           <option value="groq">
-            3. Custom AI · Groq{serverCaps.groqConfigured ? ' (Ready)' : ''}
+            Groq AI{serverCaps.groqConfigured ? '' : ' (not set up)'}
           </option>
         </select>
       </div>
+      )}
 
       <div className="pt-2.5 border-t border-slate-800 space-y-1.5 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
             <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0" aria-hidden="true" />
-            <span>{isLiveMode ? 'Live Pump & News' : 'DOE Monitor'}</span>
+            <span>Now showing</span>
           </div>
           <button
             type="button"
@@ -137,7 +139,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
             onClick={onRefreshLive}
             className="min-h-[34px] lg:min-h-0 px-2.5 py-1 text-xs font-medium text-sky-300 bg-sky-950/60 border border-sky-500/40 rounded-md hover:bg-sky-900/60 disabled:opacity-60 transition-colors cursor-pointer"
           >
-            Refresh Live
+            Refresh
           </button>
         </div>
 
@@ -172,7 +174,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
       <div className="pt-2.5 border-t border-slate-800 lg:flex-1 lg:min-h-0 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2 shrink-0">
           <span className="text-xs font-semibold text-slate-300">
-            Select Island &amp; City
+            Or pick a city
           </span>
           <span className="text-xs font-mono tabular-nums text-slate-400">
             {islandCities.length} cities
@@ -234,10 +236,10 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
                   </span>
                   <span className="text-right shrink-0">
                     <span className="block font-mono tabular-nums text-xs font-bold text-amber-300">
-                      {formatPhp(city.prices.diesel)}
+                      Diesel {formatPhp(city.prices.diesel)}
                     </span>
                     <span className="block font-mono tabular-nums text-[10px] text-emerald-300">
-                      RON91 {formatPhp(city.prices.unleaded)}
+                      Unleaded {formatPhp(city.prices.unleaded)}
                     </span>
                   </span>
                 </button>

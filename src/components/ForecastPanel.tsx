@@ -32,7 +32,7 @@ interface ForecastPanelProps {
 function directionMeta(direction: PriceDirection) {
   if (direction === 'up') {
     return {
-      label: 'Likely Price Increase',
+      label: 'Prices likely going up',
       confidenceLabel: 'Hike confidence',
       colorClass: 'text-red-300',
       barClass: 'bg-red-400',
@@ -43,7 +43,7 @@ function directionMeta(direction: PriceDirection) {
   }
   if (direction === 'down') {
     return {
-      label: 'Likely Price Rollback',
+      label: 'Prices likely going down',
       confidenceLabel: 'Rollback confidence',
       colorClass: 'text-emerald-300',
       barClass: 'bg-emerald-400',
@@ -53,7 +53,7 @@ function directionMeta(direction: PriceDirection) {
     };
   }
   return {
-    label: 'Prices Expected to Hold',
+    label: 'Prices likely staying the same',
     confidenceLabel: 'Hold confidence',
     colorClass: 'text-amber-300',
     barClass: 'bg-amber-400',
@@ -100,17 +100,13 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400">
             <span>{locationLabel}</span>
             <span aria-hidden="true" className="hidden sm:inline">·</span>
-            <span>{effectiveWindow}</span>
-            <span aria-hidden="true" className="hidden sm:inline">·</span>
-            <span className="font-semibold text-slate-200">
-              {clampedConfidence}% confidence <span className="font-normal capitalize text-slate-400">({confidence})</span>
-            </span>
+            <span>Changes take effect {effectiveWindow}</span>
           </div>
           <h2
             id="forecast-heading"
             className="font-display text-lg font-bold text-white leading-tight"
           >
-            Will Gas Prices Go Up or Down?
+            Next week's price outlook
           </h2>
           {isLoading ? (
             <div className="space-y-1 pt-0.5">
@@ -131,7 +127,7 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
               aria-label={`${meta.confidenceLabel} ${clampedConfidence}%`}
               className={`font-mono tabular-nums text-xs font-bold ${meta.colorClass}`}
             >
-              {clampedConfidence}%
+              {clampedConfidence}% sure
             </span>
           </div>
           <div
@@ -147,7 +143,8 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
               style={{ width: `${clampedConfidence}%` }}
             />
           </div>
-          <div className="mt-1.5 grid grid-cols-3 gap-2 text-xs">
+          <div className="mt-1.5 text-[11px] text-slate-400">Expected change per liter</div>
+          <div className="mt-0.5 grid grid-cols-3 gap-2 text-xs">
             <div>
               <div className="text-[11px] text-slate-400">Diesel</div>
               <div className="font-mono tabular-nums font-bold text-white">
@@ -174,11 +171,8 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
         <div className="md:col-span-5 flex flex-col gap-2 lg:min-h-0 lg:overflow-y-auto pr-1">
           <div className="flex items-baseline justify-between gap-2 shrink-0">
             <h3 className="font-display text-sm font-semibold text-white">
-              Market &amp; News Drivers
+              Why we think so
             </h3>
-            <span className="text-[11px] text-slate-400">
-              Top {Math.min(drivers.length, 5)} signals
-            </span>
           </div>
           <div className="divide-y divide-slate-800">
             {drivers.slice(0, 5).map((driver, index) => {
@@ -186,10 +180,10 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
               const DriverIcon = dMeta.Icon;
               const impactText =
                 driver.impact === 'up'
-                  ? 'Upward'
+                  ? 'Pushes up'
                   : driver.impact === 'down'
-                    ? 'Downward'
-                    : 'Neutral';
+                    ? 'Pushes down'
+                    : 'No effect';
 
               return (
                 <div key={`${driver.title}-${index}`} className="py-2 lg:py-1.5 first:pt-0 last:pb-0">
@@ -216,12 +210,10 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
         <div className="md:col-span-7 flex flex-col gap-2 pt-3 md:pt-0 border-t md:border-t-0 md:border-l border-slate-800 md:pl-4 lg:min-h-0 lg:overflow-hidden">
           <div className="flex flex-wrap items-baseline justify-between gap-2 shrink-0">
             <h3 className="font-display text-sm font-semibold text-white">
-              Philippine Fuel News by Topic
+              Latest fuel news
             </h3>
             <span className="text-[11px] text-slate-400">
-              {sourceMode === 'live-web'
-                ? `${displayedNews.length} latest articles`
-                : 'Loading live articles...'}
+              {sourceMode === 'live-web' ? '' : 'Loading news…'}
             </span>
           </div>
 
@@ -236,12 +228,12 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
                 const count = Math.min(topic.items.length, 5);
                 const shortLabel =
                   topic.id === 'adjustments'
-                    ? 'Rollbacks'
+                    ? 'Price changes'
                     : topic.id === 'diesel'
                       ? 'Diesel'
                       : topic.id === 'gasoline'
                         ? 'Gasoline'
-                        : 'PH & DOE';
+                        : 'DOE news';
                 return (
                   <button
                     key={topic.id}
@@ -256,7 +248,7 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
                         : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
                     }`}
                   >
-                    {shortLabel} ({count})
+                    {shortLabel}
                   </button>
                 );
               })}
@@ -301,10 +293,10 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
                           <span aria-hidden="true">·</span>
                           <span className={`font-medium ${sMeta.colorClass}`}>
                             {item.signal === 'up'
-                              ? 'Hike signal'
+                              ? 'Hints at price increase'
                               : item.signal === 'down'
-                                ? 'Rollback signal'
-                                : 'Neutral'}
+                                ? 'Hints at price drop'
+                                : 'No clear direction'}
                           </span>
                         </div>
                       </a>
