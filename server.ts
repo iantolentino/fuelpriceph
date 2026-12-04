@@ -220,7 +220,7 @@ Return ONLY a valid JSON object with 5 market drivers:
   return { parsed, sources };
 }
 
-async function startServer() {
+export function createApp() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
@@ -471,6 +471,12 @@ async function startServer() {
     res.json(rssPayload);
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = createApp();
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -491,7 +497,10 @@ async function startServer() {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+// On Vercel the app is served by api/index.ts as a serverless function.
+if (!process.env.VERCEL) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}
