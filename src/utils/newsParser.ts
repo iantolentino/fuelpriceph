@@ -244,35 +244,109 @@ export function parseGoogleNewsRss(
   return parsedItems.slice(0, limit).map((entry) => entry.item);
 }
 
+const RECENT_WINDOW_MS = 3 * 86_400_000;
+
+function headlineTime(h: NewsHeadline): number {
+  const t = new Date(h.publishedAt).getTime();
+  return Number.isNaN(t) ? 0 : t;
+}
+
+/** Peso amount for a fuel, or a general per-liter amount when no fuel is named. */
+function extractGeneralPesoPerLiter(text: string): number | null {
+  const m = text.toLowerCase().match(/(?:p|₱|php)\s*([0-9]+(?:\.[0-9]+)?)\s*(?:\/\s*l\b|per\s+lit(?:er|re))/i);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isFinite(n) && n > 0 && n <= 20 ? n : null;
+}
+
 export function summarizeHeadlinesDirection(headlines: NewsHeadline[]): {
   direction: PriceDirection;
   confidence: 'high' | 'moderate' | 'low';
   confidencePercent: number;
   estimatedDeltaPhp: { diesel: number; unleaded: number; premium: number };
+  deltaKnown: { diesel: boolean; unleaded: boolean; premium: boolean };
   summary: string;
   drivers: ForecastDriver[];
 } {
-  let upCount = 0;
-  let downCount = 0;
-  let parsedDiesel: number | null = null;
-  let parsedGas: number | null = null;
-
-  for (const h of headlines) {
-    if (h.signal === 'up') upCount += 1;
-    if (h.signal === 'down') downCount += 1;
-    const extracted = extractPesoAdjustmentsFromText(h.title);
-    if (parsedDiesel === null && extracted.diesel !== null) parsedDiesel = extracted.diesel;
-    if (parsedGas === null && extracted.gasoline !== null) parsedGas = extracted.gasoline;
+  // Deduplicate, sort newest first, and keep only this week's news cycle
+  // (articles within 3 days of the newest one) so old rollback/hike stories don't outvote fresh ones.
+  const seen = new Set<string>();
+  const unique = headlines.filter((h) => {
+    const key = normalizeTitleKey(h.title);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  unique.sort((a, b) => headlineTime(b) - headlineTime(a));
+  const newest = unique.length > 0 ? headlineTime(unique[0]) : 0;
+  // PH pump prices change every Tuesday. Articles from that Tuesday or earlier describe the
+  // change that already happened, so only articles published after it count toward next week.
+  let recent = unique;
+  if (newest) {
+    const newestDate = new Date(newest);
+    const daysSinceTuesday = (newestDate.getDay() - 2 + 7) % 7 || 7;
+    const lastTuesday = new Date(newestDate);
+    lastTuesday.setHours(0, 0, 0, 0);
+    lastTuesday.setDate(lastTuesday.getDate() - daysSinceTuesday);
+    const cutoff = lastTuesday.getTime() + 86_400_000; // start of Wednesday
+    const afterAdjustment = unique.filter((h) => {
+      const t = headlineTime(h);
+      return t === 0 || t >= cutoff;
+    });
+    recent =
+      afterAdjustment.length > 0
+        ? afterAdjustment
+        : unique.filter((h) => {
+            const t = headlineTime(h);
+            return t === 0 || newest - t <= RECENT_WINDOW_MS;
+          });
   }
 
+  let upCount = 0;
+  let downCount = 0;
+  for (const h of recent) {
+    if (h.signal === 'up') upCount += 1;
+    if (h.signal === 'down') downCount += 1;
+  }
   const direction: PriceDirection =
     upCount > downCount ? 'up' : downCount > upCount ? 'down' : 'hold';
 
-  const total = headlines.length;
+  // Peso amounts: take the newest article that states one and agrees with the overall direction.
+  let parsedDiesel: number | null = null;
+  let parsedGas: number | null = null;
+  let parsedGeneral: number | null = null;
+  if (direction !== 'hold') {
+    const sign = direction === 'up' ? 1 : -1;
+    for (const h of recent) {
+      if (h.signal !== direction) continue;
+      const extracted = extractPesoAdjustmentsFromText(h.title);
+      if (parsedDiesel === null && extracted.diesel !== null) parsedDiesel = extracted.diesel;
+      if (parsedGas === null && extracted.gasoline !== null) parsedGas = extracted.gasoline;
+      if (parsedGeneral === null) {
+        const g = extractGeneralPesoPerLiter(h.title);
+        if (g !== null) parsedGeneral = Number((g * sign).toFixed(2));
+      }
+    }
+  }
+
+  const dieselVal = parsedDiesel ?? parsedGeneral;
+  const gasVal = parsedGas ?? parsedGeneral;
+  const deltaKnown = {
+    diesel: dieselVal !== null,
+    unleaded: gasVal !== null,
+    premium: gasVal !== null,
+  };
+  const estimatedDeltaPhp = {
+    diesel: dieselVal ?? 0,
+    unleaded: gasVal ?? 0,
+    premium: gasVal ?? 0,
+  };
+
+  const total = recent.length;
   const dominant = Math.max(upCount, downCount);
   const opposing = Math.min(upCount, downCount);
   const activeSignals = upCount + downCount;
-  const hasExplicitDelta = parsedDiesel !== null || parsedGas !== null;
+  const hasExplicitDelta = dieselVal !== null || gasVal !== null;
 
   let rawPercent = 35;
   if (total > 0) {
@@ -293,70 +367,41 @@ export function summarizeHeadlinesDirection(headlines: NewsHeadline[]): {
   const confidence: 'high' | 'moderate' | 'low' =
     confidencePercent >= 75 ? 'high' : confidencePercent >= 50 ? 'moderate' : 'low';
 
-  const fallbackDelta =
-    direction === 'up'
-      ? { diesel: 0.75, unleaded: 0.55, premium: 0.60 }
-      : direction === 'down'
-        ? { diesel: -0.65, unleaded: -0.45, premium: -0.50 }
-        : { diesel: 0.10, unleaded: 0.05, premium: 0.05 };
-
-  const estimatedDeltaPhp = {
-    diesel: parsedDiesel ?? fallbackDelta.diesel,
-    unleaded: parsedGas ?? fallbackDelta.unleaded,
-    premium: parsedGas ?? fallbackDelta.premium,
-  };
-
   const summary =
     direction === 'up'
-      ? `Live Philippine fuel news (${upCount} of ${headlines.length} recent reports) indicates upward pump adjustments led by regional oil trading.`
+      ? `${upCount} of ${total} news reports this week say fuel prices will go up.`
       : direction === 'down'
-        ? `Live Philippine fuel news (${downCount} of ${headlines.length} recent reports) points to a pump price rollback across diesel and gasoline grades.`
-        : `Recent Philippine fuel reports show mixed or range-bound signals across diesel and gasoline benchmarks.`;
+        ? `${downCount} of ${total} news reports this week say fuel prices will go down.`
+        : total > 0
+          ? `This week's news doesn't clearly point up or down.`
+          : 'No recent fuel price news found.';
 
-  const topHeadline = headlines[0];
-  const secondHeadline = headlines[1];
-  const fmtSignedPhp = (v: number) => `${v < 0 ? '-₱' : '+₱'}${Math.abs(v).toFixed(2)}/L`;
-
-  const drivers: ForecastDriver[] = [
-    {
-      title: 'PH Fuel News Consensus',
+  const drivers: ForecastDriver[] = [];
+  if (total > 0) {
+    drivers.push({
+      title: 'What the news says',
       impact: direction,
-      detail: `${upCount} hike vs. ${downCount} rollback signals across ${headlines.length} recent PH energy & oil articles.`,
-    },
-    {
-      title: 'Tuesday Pump Estimate',
-      impact: direction,
-      detail: hasExplicitDelta
-        ? `Reports cite diesel ${fmtSignedPhp(estimatedDeltaPhp.diesel)} and gas ${fmtSignedPhp(estimatedDeltaPhp.unleaded)}.`
-        : 'Tuesday 6 AM adjustment outlook based on MOPS refined cargo averages.',
-    },
-    {
-      title: topHeadline ? `Latest · ${topHeadline.source}` : 'MOPS Singapore Trading',
-      impact: topHeadline ? topHeadline.signal : direction,
-      detail: topHeadline
-        ? `${topHeadline.title} (${topHeadline.publishedAt}).`
-        : 'Four-day MOPS refined diesel and gasoline cargoes drive Tuesday wholesale pricing.',
-    },
-    {
-      title: secondHeadline ? `Report · ${secondHeadline.source}` : 'PHP / USD Exchange Cost',
-      impact: secondHeadline ? secondHeadline.signal : 'hold',
-      detail: secondHeadline
-        ? `${secondHeadline.title} (${secondHeadline.publishedAt}).`
-        : 'Peso-dollar exchange swings shift landed refinery and depot procurement costs.',
-    },
-    {
-      title: 'Regional Depot Spread',
-      impact: 'hold',
-      detail:
-        'Independent and port-adjacent hubs discount ₱1.00–₱4.00/L below CBD stations.',
-    },
-  ];
+      detail: `${upCount} report${upCount === 1 ? '' : 's'} say up, ${downCount} say down (out of ${total} this week).`,
+    });
+  }
+  if (hasExplicitDelta) {
+    const fmt = (v: number) => `${v < 0 ? '-₱' : '+₱'}${Math.abs(v).toFixed(2)}/L`;
+    const parts = [
+      dieselVal !== null ? `diesel ${fmt(dieselVal)}` : '',
+      gasVal !== null ? `gasoline ${fmt(gasVal)}` : '',
+    ].filter(Boolean);
+    drivers.push({ title: 'Amount in the news', impact: direction, detail: `Reports mention ${parts.join(' and ')}.` });
+  }
+  for (const h of recent.slice(0, 4)) {
+    drivers.push({ title: h.source, impact: h.signal, detail: `${h.title} (${h.publishedAt})` });
+  }
 
   return {
     direction,
     confidence,
     confidencePercent,
     estimatedDeltaPhp,
+    deltaKnown,
     summary,
     drivers,
   };

@@ -89,7 +89,9 @@ test('summarizeHeadlinesDirection computes aggregate forecast direction and 1-10
   ]);
 
   assert.equal(summary.direction, 'up');
-  assert.ok(summary.estimatedDeltaPhp.diesel > 0);
+  // No peso amount in any headline: nothing is guessed.
+  assert.equal(summary.deltaKnown.diesel, false);
+  assert.equal(summary.estimatedDeltaPhp.diesel, 0);
   assert.ok(summary.confidencePercent >= 1 && summary.confidencePercent <= 100);
 
   const rollbackStrong = summarizeHeadlinesDirection([

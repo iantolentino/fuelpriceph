@@ -79,6 +79,8 @@ export interface FuelForecast {
   summary: string;
   drivers: ForecastDriver[];
   newsHeadlines: NewsHeadline[];
+  /** False when no news article states a peso amount for that fuel. */
+  deltaKnown?: { diesel: boolean; unleaded: boolean; premium: boolean };
 }
 
 export interface CityFuelEntry {
@@ -131,6 +133,7 @@ export interface LiveFuelResult {
       unleaded: number;
       premium: number;
     };
+    deltaKnown?: { diesel: boolean; unleaded: boolean; premium: boolean };
     effectiveWindow: string;
     summary: string;
     drivers: ForecastDriver[];

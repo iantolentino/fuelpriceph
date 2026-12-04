@@ -21,6 +21,7 @@ interface ForecastPanelProps {
     unleaded: number;
     premium: number;
   };
+  deltaKnown?: { diesel: boolean; unleaded: boolean; premium: boolean };
   drivers: ForecastDriver[];
   headlines: NewsHeadline[];
   topicFeeds: NewsTopicGroup[];
@@ -71,6 +72,7 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
   effectiveWindow,
   summary,
   estimatedDeltaPhp,
+  deltaKnown,
   drivers,
   headlines,
   topicFeeds,
@@ -148,19 +150,19 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
             <div>
               <div className="text-[11px] text-slate-400">Diesel</div>
               <div className="font-mono tabular-nums font-bold text-white">
-                {formatPhp(estimatedDeltaPhp.diesel, true)}
+                {deltaKnown && !deltaKnown.diesel ? <span className="font-sans font-normal text-slate-400">Not reported</span> : formatPhp(estimatedDeltaPhp.diesel, true)}
               </div>
             </div>
             <div>
               <div className="text-[11px] text-slate-400">Unleaded</div>
               <div className="font-mono tabular-nums font-bold text-white">
-                {formatPhp(estimatedDeltaPhp.unleaded, true)}
+                {deltaKnown && !deltaKnown.unleaded ? <span className="font-sans font-normal text-slate-400">Not reported</span> : formatPhp(estimatedDeltaPhp.unleaded, true)}
               </div>
             </div>
             <div>
               <div className="text-[11px] text-slate-400">Premium</div>
               <div className="font-mono tabular-nums font-bold text-white">
-                {formatPhp(estimatedDeltaPhp.premium, true)}
+                {deltaKnown && !deltaKnown.premium ? <span className="font-sans font-normal text-slate-400">Not reported</span> : formatPhp(estimatedDeltaPhp.premium, true)}
               </div>
             </div>
           </div>

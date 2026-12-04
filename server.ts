@@ -281,11 +281,7 @@ export function createApp() {
     const { topicFeeds, combinedHeadlines } = newsBundle;
 
     // Prioritize Rollbacks & Hikes + Diesel + Gasoline headlines for directional consensus
-    const signalPool = [
-      ...(topicFeeds[0]?.items ?? []),
-      ...(topicFeeds[1]?.items ?? []),
-      ...(topicFeeds[2]?.items ?? []),
-    ];
+    const signalPool = [...topicFeeds.flatMap((t) => t.items), ...combinedHeadlines];
     const headlines = combinedHeadlines;
     const priceSourceLabel = baselineCity.prices.lastUpdated;
 
@@ -336,6 +332,7 @@ export function createApp() {
             confidence: 'low' as const,
             confidencePercent: 0,
             estimatedDeltaPhp: { diesel: 0, unleaded: 0, premium: 0 },
+            deltaKnown: { diesel: false, unleaded: false, premium: false },
             summary: 'No recent Philippine fuel price news found, so no forecast is available yet.',
             drivers: [],
           };
@@ -419,6 +416,7 @@ export function createApp() {
               : 'moderate'
           ),
           estimatedDeltaPhp: deltas,
+          deltaKnown: { diesel: true, unleaded: true, premium: true },
           effectiveWindow:
             typeof rawForecast.effectiveWindow === 'string' && rawForecast.effectiveWindow.trim()
               ? rawForecast.effectiveWindow.trim()
@@ -464,6 +462,7 @@ export function createApp() {
         confidence: rssSummary.confidence,
         confidencePercent: rssSummary.confidencePercent,
         estimatedDeltaPhp: rssSummary.estimatedDeltaPhp,
+        deltaKnown: rssSummary.deltaKnown,
         effectiveWindow: 'Next Tuesday, 6:00 AM',
         summary: rssSummary.summary,
         drivers: rssSummary.drivers.slice(0, 5),
