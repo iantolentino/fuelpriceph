@@ -7,7 +7,6 @@ import { LeftSidebar } from './components/LeftSidebar';
 import { LiteFuelView } from './components/LiteFuelView';
 import { LuzonIndexTable } from './components/LuzonIndexTable';
 import { RightSidebar } from './components/RightSidebar';
-import { PH_CITY_FUEL_DATA } from './data/luzonFuelData';
 import type {
   CityFuelEntry,
   FuelKind,
@@ -25,10 +24,55 @@ import {
 } from './utils/datePeriods';
 import { formatPhp, searchLuzonCities } from './utils/fuelCalculations';
 
-const DEFAULT_CITY =
-  PH_CITY_FUEL_DATA.find((c) => c.id === 'r3-angeles') ?? PH_CITY_FUEL_DATA[0];
-
+// Prices only come from the live API (DOE reports + news). No built-in price data is shown.
 export default function App() {
+  const [cities, setCities] = useState<CityFuelEntry[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+
+  async function loadCities() {
+    setLoadError(false);
+    try {
+      const res = await fetch('/api/luzon/index?refresh=1');
+      if (!res.ok) throw new Error(String(res.status));
+      const data = (await res.json()) as { cities?: CityFuelEntry[] };
+      if (!data?.cities?.length) throw new Error('empty');
+      setCities(data.cities);
+    } catch {
+      setLoadError(true);
+    }
+  }
+
+  useEffect(() => {
+    void loadCities();
+  }, []);
+
+  if (!cities) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-slate-950 text-slate-300 px-4 text-center">
+        {loadError ? (
+          <>
+            <p>Couldn't load the latest DOE fuel prices right now.</p>
+            <button
+              onClick={() => void loadCities()}
+              className="rounded-lg bg-amber-400 px-4 py-2 font-semibold text-slate-950"
+            >
+              Try again
+            </button>
+          </>
+        ) : (
+          <p className="animate-pulse">Loading latest DOE pump prices and fuel news…</p>
+        )}
+      </div>
+    );
+  }
+
+  return <Dashboard initialCities={cities} />;
+}
+
+function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
+  const DEFAULT_CITY =
+    initialCities.find((c) => c.id === 'r3-angeles') ?? initialCities[0];
+
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
@@ -44,7 +88,7 @@ export default function App() {
   const [sidebarIsland, setSidebarIsland] = useState<IslandGroup>(DEFAULT_CITY.island);
   const [indexIslandFilter, setIndexIslandFilter] = useState<IslandGroup | 'ALL'>('ALL');
   const [regionFilter, setRegionFilter] = useState<PhilippineRegionId | 'ALL'>('ALL');
-  const [phCities, setPhCities] = useState<CityFuelEntry[]>(PH_CITY_FUEL_DATA);
+  const [phCities, setPhCities] = useState<CityFuelEntry[]>(initialCities);
   const [selectedCityId, setSelectedCityId] = useState<string>(DEFAULT_CITY.id);
   const [selectedFuel, setSelectedFuel] = useState<FuelKind>('diesel');
   const [provider, setProvider] = useState<ProviderPreference>('rss');
@@ -89,7 +133,6 @@ export default function App() {
       });
 
     // Clear server cache on browser reload so users always receive updated pump prices & news
-    void refreshCityIndex(true);
     void fetchLivePrices(DEFAULT_CITY.city, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

@@ -271,6 +271,11 @@ export function createApp() {
       fetchTopicFuelNews(rawQuery, 5),
     ]);
 
+    if (snapshot.cities.length === 0) {
+      res.status(503).json({ error: 'Latest DOE pump prices are unavailable right now. Please try again shortly.' });
+      return;
+    }
+
     const matches = searchLuzonCities(snapshot.cities, rawQuery, 'ALL', 'ALL');
     const baselineCity = matches[0] ?? snapshot.cities[0];
     const { topicFeeds, combinedHeadlines } = newsBundle;
@@ -327,12 +332,12 @@ export function createApp() {
       signalPool.length > 0
         ? summarizeHeadlinesDirection(signalPool)
         : {
-            direction: baselineCity.forecast.direction,
-            confidence: baselineCity.forecast.confidence,
-            confidencePercent: baselineCity.forecast.confidencePercent,
-            estimatedDeltaPhp: baselineCity.forecast.estimatedDeltaPhp,
-            summary: baselineCity.forecast.summary,
-            drivers: baselineCity.forecast.drivers,
+            direction: 'hold' as const,
+            confidence: 'low' as const,
+            confidencePercent: 0,
+            estimatedDeltaPhp: { diesel: 0, unleaded: 0, premium: 0 },
+            summary: 'No recent Philippine fuel price news found, so no forecast is available yet.',
+            drivers: [],
           };
 
     if (parsed) {

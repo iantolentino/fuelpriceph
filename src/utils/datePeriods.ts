@@ -85,7 +85,11 @@ export function buildFuelDatePeriods(params: {
 
   const roundDelta = (a: number, b: number) => Number((a - b).toFixed(2));
 
-  return [
+  // Past weeks are only shown when the source provides real weekly history
+  // (4 points). Otherwise only the latest DOE period and the news-based estimate are shown.
+  const hasWeeklyHistory = weeklyTrend.length >= 4;
+
+  const periods: FuelDatePeriodOption[] = [
     {
       id: 'w-3',
       shortLabel: '3 Wks Ago',
@@ -170,6 +174,7 @@ export function buildFuelDatePeriods(params: {
       badgeText: `Next Tuesday Est. (${formatShortRange(nextStart, nextEnd)})`,
     },
   ];
+  return hasWeeklyHistory ? periods : periods.filter((p) => p.id === 'current' || p.id === 'next');
 }
 
 export function resolveDatePeriodByIso(

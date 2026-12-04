@@ -141,40 +141,22 @@ function buildLiveTrend(
   gasBench: GlobalPetrolBenchmark | null,
   dieselBench: GlobalPetrolBenchmark | null
 ) {
-  const gasMonthDelta =
-    gasBench?.current && gasBench?.oneMonthAgo ? gasBench.oneMonthAgo - gasBench.current : 1.5;
-  const dieselMonthDelta =
-    dieselBench?.current && dieselBench?.oneMonthAgo
-      ? dieselBench.oneMonthAgo - dieselBench.current
-      : 1.8;
-
-  const scale = (delta: number, factor: number) => Number((delta * factor).toFixed(2));
-
+  const now = { weekLabel: 'Now', diesel: currentDiesel, unleaded: currentUnleaded, premium: currentPremium };
+  // Only show a past point when GlobalPetrolPrices actually reports last month's price.
+  if (!gasBench?.current || !gasBench.oneMonthAgo || !dieselBench?.current || !dieselBench.oneMonthAgo) {
+    return [now];
+  }
+  const gasDelta = gasBench.oneMonthAgo - gasBench.current;
+  const dieselDelta = dieselBench.oneMonthAgo - dieselBench.current;
+  const r = (n: number) => Number(n.toFixed(2));
   return [
     {
-      weekLabel: 'Wk -3',
-      diesel: Number((currentDiesel + scale(dieselMonthDelta, 0.75)).toFixed(2)),
-      unleaded: Number((currentUnleaded + scale(gasMonthDelta, 0.75)).toFixed(2)),
-      premium: Number((currentPremium + scale(gasMonthDelta, 0.75)).toFixed(2)),
+      weekLabel: '1 mo ago',
+      diesel: r(currentDiesel + dieselDelta),
+      unleaded: r(currentUnleaded + gasDelta),
+      premium: r(currentPremium + gasDelta),
     },
-    {
-      weekLabel: 'Wk -2',
-      diesel: Number((currentDiesel + scale(dieselMonthDelta, 0.5)).toFixed(2)),
-      unleaded: Number((currentUnleaded + scale(gasMonthDelta, 0.5)).toFixed(2)),
-      premium: Number((currentPremium + scale(gasMonthDelta, 0.5)).toFixed(2)),
-    },
-    {
-      weekLabel: 'Wk -1',
-      diesel: Number((currentDiesel + scale(dieselMonthDelta, 0.25)).toFixed(2)),
-      unleaded: Number((currentUnleaded + scale(gasMonthDelta, 0.25)).toFixed(2)),
-      premium: Number((currentPremium + scale(gasMonthDelta, 0.25)).toFixed(2)),
-    },
-    {
-      weekLabel: 'Now',
-      diesel: currentDiesel,
-      unleaded: currentUnleaded,
-      premium: currentPremium,
-    },
+    now,
   ];
 }
 
@@ -248,11 +230,23 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
   const liveMatchedCount = Object.keys(parsedByCityId).length;
   const doePeriodLabel = latestPeriodLabel ? `DOE ${latestPeriodLabel}` : 'DOE Reference';
 
-  const cities: CityFuelEntry[] = PH_CITY_FUEL_DATA.map((entry) => {
+  const noNewsForecast = {
+    direction: 'hold' as const,
+    confidence: 'low' as const,
+    confidencePercent: 0,
+    estimatedDeltaPhp: { diesel: 0, unleaded: 0, premium: 0 },
+    summary: 'No recent Philippine fuel price news found, so no forecast is available yet.',
+    drivers: [],
+    newsHeadlines: [],
+  };
+
+  // Only cities with prices parsed from the latest DOE report are returned.
+  // The city list file supplies names, aliases and station brands only, never prices.
+  const cities: CityFuelEntry[] = PH_CITY_FUEL_DATA.filter((entry) => parsedByCityId[entry.id]).map((entry) => {
     const live = parsedByCityId[entry.id];
-    const diesel = live ? live.diesel.common : entry.prices.diesel;
-    const unleaded = live ? live.unleaded.common : entry.prices.unleaded;
-    const premium = live ? live.premium.common : entry.prices.premium;
+    const diesel = live.diesel.common;
+    const unleaded = live.unleaded.common;
+    const premium = live.premium.common;
 
     return {
       ...entry,
@@ -260,24 +254,24 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
         diesel,
         unleaded,
         premium,
-        dieselRange: live ? [live.diesel.min, live.diesel.max] : entry.prices.dieselRange,
-        unleadedRange: live ? [live.unleaded.min, live.unleaded.max] : entry.prices.unleadedRange,
-        premiumRange: live ? [live.premium.min, live.premium.max] : entry.prices.premiumRange,
-        lastUpdated: live ? `DOE ${live.periodLabel}` : entry.prices.lastUpdated,
-        weeklyTrend: live
-          ? buildLiveTrend(diesel, unleaded, premium, gasBench, dieselBench)
-          : entry.prices.weeklyTrend,
+        dieselRange: [live.diesel.min, live.diesel.max],
+        unleadedRange: [live.unleaded.min, live.unleaded.max],
+        premiumRange: [live.premium.min, live.premium.max],
+        lastUpdated: `DOE ${live.periodLabel}`,
+        weeklyTrend: buildLiveTrend(diesel, unleaded, premium, gasBench, dieselBench),
       },
       forecast: quickForecast
         ? {
             ...entry.forecast,
             direction: quickForecast.direction,
+            confidence: quickForecast.confidence,
+            confidencePercent: quickForecast.confidencePercent,
             estimatedDeltaPhp: quickForecast.estimatedDeltaPhp,
             summary: quickForecast.summary,
             drivers: quickForecast.drivers,
             newsHeadlines: quickHeadlines,
           }
-        : entry.forecast,
+        : { ...entry.forecast, ...noNewsForecast },
     };
   });
 
