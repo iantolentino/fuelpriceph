@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI } from '@google/genai';
 import {
+  fetchForecastSignalHeadlines,
   fetchTopicFuelNews,
   getLiveDoeLuzonSnapshot,
 } from './src/server/liveLuzonService.js';
@@ -266,9 +267,10 @@ export function createApp() {
       return;
     }
 
-    const [snapshot, newsBundle] = await Promise.all([
+    const [snapshot, newsBundle, signalHeadlines] = await Promise.all([
       getLiveDoeLuzonSnapshot(forceRefresh),
       fetchTopicFuelNews(rawQuery, 5),
+      fetchForecastSignalHeadlines(),
     ]);
 
     if (snapshot.cities.length === 0) {
@@ -281,7 +283,11 @@ export function createApp() {
     const { topicFeeds, combinedHeadlines } = newsBundle;
 
     // Prioritize Rollbacks & Hikes + Diesel + Gasoline headlines for directional consensus
-    const signalPool = [...topicFeeds.flatMap((t) => t.items), ...combinedHeadlines];
+    const signalPool = [
+      ...signalHeadlines,
+      ...topicFeeds.flatMap((t) => t.items),
+      ...combinedHeadlines,
+    ];
     const headlines = combinedHeadlines;
     const priceSourceLabel = baselineCity.prices.lastUpdated;
 
@@ -333,6 +339,7 @@ export function createApp() {
             confidencePercent: 0,
             estimatedDeltaPhp: { diesel: 0, unleaded: 0, premium: 0 },
             deltaKnown: { diesel: false, unleaded: false, premium: false },
+            deltaSources: [],
             summary: 'No recent Philippine fuel price news found, so no forecast is available yet.',
             drivers: [],
           };
@@ -463,6 +470,7 @@ export function createApp() {
         confidencePercent: rssSummary.confidencePercent,
         estimatedDeltaPhp: rssSummary.estimatedDeltaPhp,
         deltaKnown: rssSummary.deltaKnown,
+        deltaSources: rssSummary.deltaSources,
         effectiveWindow: 'Next Tuesday, 6:00 AM',
         summary: rssSummary.summary,
         drivers: rssSummary.drivers.slice(0, 5),

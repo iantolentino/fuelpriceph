@@ -431,6 +431,9 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
                 deltaKnown={
                   liveResult ? liveResult.forecast.deltaKnown : selectedCity.forecast.deltaKnown
                 }
+                deltaSources={
+                  liveResult ? liveResult.forecast.deltaSources : selectedCity.forecast.deltaSources
+                }
                 drivers={
                   liveResult ? liveResult.forecast.drivers : selectedCity.forecast.drivers
                 }

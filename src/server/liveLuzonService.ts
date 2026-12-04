@@ -219,13 +219,11 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
     })
   );
 
-  // Also grab latest headlines once so the PH index table reflects current market direction
-  const quickNewsXml = await fetchTextSafe(
-    'https://news.google.com/rss/search?q=Philippines+fuel+price+rollback+hike+when:14d&hl=en-PH&gl=PH&ceid=PH:en'
-  );
-  const quickHeadlines = quickNewsXml ? parseGoogleNewsRss(quickNewsXml, 5, 'adjustments') : [];
+  // News about next week's price change drives the forecast
+  const signalHeadlines = await fetchForecastSignalHeadlines();
+  const quickHeadlines = signalHeadlines.slice(0, 5);
   const quickForecast =
-    quickHeadlines.length > 0 ? summarizeHeadlinesDirection(quickHeadlines) : null;
+    signalHeadlines.length > 0 ? summarizeHeadlinesDirection(signalHeadlines) : null;
 
   const liveMatchedCount = Object.keys(parsedByCityId).length;
   const doePeriodLabel = latestPeriodLabel ? `DOE ${latestPeriodLabel}` : 'DOE Reference';
@@ -236,6 +234,7 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
     confidencePercent: 0,
     estimatedDeltaPhp: { diesel: 0, unleaded: 0, premium: 0 },
     deltaKnown: { diesel: false, unleaded: false, premium: false },
+    deltaSources: [],
     summary: 'No recent Philippine fuel price news found, so no forecast is available yet.',
     drivers: [],
     newsHeadlines: [],
@@ -269,6 +268,7 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
             confidencePercent: quickForecast.confidencePercent,
             estimatedDeltaPhp: quickForecast.estimatedDeltaPhp,
             deltaKnown: quickForecast.deltaKnown,
+            deltaSources: quickForecast.deltaSources,
             summary: quickForecast.summary,
             drivers: quickForecast.drivers,
             newsHeadlines: quickHeadlines,
@@ -318,6 +318,28 @@ export async function getLiveDoeLuzonSnapshot(forceRefresh = false): Promise<Liv
       });
   }
   return inFlightSnapshot;
+}
+
+/**
+ * Up to ~30 recent Philippine news headlines about next week's pump price change
+ * (hikes and rollbacks), used only to compute the forecast.
+ */
+export async function fetchForecastSignalHeadlines(): Promise<NewsHeadline[]> {
+  const queries = [
+    'Philippines fuel price hike next week when:7d',
+    'Philippines fuel price rollback next week when:7d',
+    'oil price adjustment next week diesel gasoline Philippines when:7d',
+  ];
+  const results = await Promise.all(
+    queries.map(async (q) => {
+      const xml = await fetchTextSafe(
+        `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-PH&gl=PH&ceid=PH:en`,
+        5500
+      );
+      return xml ? parseGoogleNewsRss(xml, 12, 'adjustments') : [];
+    })
+  );
+  return results.flat();
 }
 
 export async function fetchTopicFuelNews(

@@ -1,4 +1,4 @@
-import type {
+import type { DeltaSource,
   ForecastDriver,
   NewsHeadline,
   NewsTopicId,
@@ -111,6 +111,15 @@ export function classifyHeadlineSignal(title: string): PriceDirection {
     'price hike',
     'pump hike',
     'upward',
+    'rising',
+    'rises',
+    'to rise',
+    'go up',
+    'goes up',
+    'climb',
+    'dagdag',
+    'taas-presyo',
+    'umento',
   ];
   const downKeywords = [
     'rollback',
@@ -123,6 +132,12 @@ export function classifyHeadlineSignal(title: string): PriceDirection {
     'price cut',
     'decrease',
     'cheaper',
+    'rolled back',
+    'decline',
+    'go down',
+    'goes down',
+    'bawas',
+    'tapyas',
     'cuts',
     'fall',
   ];
@@ -265,6 +280,7 @@ export function summarizeHeadlinesDirection(headlines: NewsHeadline[]): {
   confidencePercent: number;
   estimatedDeltaPhp: { diesel: number; unleaded: number; premium: number };
   deltaKnown: { diesel: boolean; unleaded: boolean; premium: boolean };
+  deltaSources: DeltaSource[];
   summary: string;
   drivers: ForecastDriver[];
 } {
@@ -315,22 +331,74 @@ export function summarizeHeadlinesDirection(headlines: NewsHeadline[]): {
   let parsedDiesel: number | null = null;
   let parsedGas: number | null = null;
   let parsedGeneral: number | null = null;
+  let dieselFrom: NewsHeadline | null = null;
+  let gasFrom: NewsHeadline | null = null;
+  let generalFrom: NewsHeadline | null = null;
   if (direction !== 'hold') {
     const sign = direction === 'up' ? 1 : -1;
-    for (const h of recent) {
+    // Prefer established Philippine news outlets when picking the article an amount comes from.
+    const trusted = /inquirer|philstar|gma|abs-cbn|news\.abs|philippine news agency|pna|manila bulletin|mb\.com|rappler|businessworld|businessmirror|manila times|daily tribune|sunstar|ptv|department of energy|doe/i;
+    const ordered = [
+      ...recent.filter((h) => trusted.test(h.source)),
+      ...recent.filter((h) => !trusted.test(h.source)),
+    ];
+    for (const h of ordered) {
       if (h.signal !== direction) continue;
       const extracted = extractPesoAdjustmentsFromText(h.title);
-      if (parsedDiesel === null && extracted.diesel !== null) parsedDiesel = extracted.diesel;
-      if (parsedGas === null && extracted.gasoline !== null) parsedGas = extracted.gasoline;
+      if (parsedDiesel === null && extracted.diesel !== null) {
+        parsedDiesel = extracted.diesel;
+        dieselFrom = h;
+      }
+      if (parsedGas === null && extracted.gasoline !== null) {
+        parsedGas = extracted.gasoline;
+        gasFrom = h;
+      }
       if (parsedGeneral === null) {
         const g = extractGeneralPesoPerLiter(h.title);
-        if (g !== null) parsedGeneral = Number((g * sign).toFixed(2));
+        if (g !== null) {
+          parsedGeneral = Number((g * sign).toFixed(2));
+          generalFrom = h;
+        }
       }
     }
   }
 
   const dieselVal = parsedDiesel ?? parsedGeneral;
   const gasVal = parsedGas ?? parsedGeneral;
+
+  // Record exactly which article each amount came from.
+  const deltaSources: DeltaSource[] = [];
+  const addSource = (
+    from: NewsHeadline | null,
+    amount: number | null,
+    fuels: DeltaSource['fuels']
+  ) => {
+    if (!from || amount === null || fuels.length === 0) return;
+    const existing = deltaSources.find((d) => d.url === from.url && d.amount === amount);
+    if (existing) {
+      existing.fuels.push(...fuels);
+      return;
+    }
+    deltaSources.push({
+      fuels: [...fuels],
+      amount,
+      upTo: /up\s+to/i.test(from.title),
+      title: from.title,
+      source: from.source,
+      url: from.url,
+      publishedAt: from.publishedAt,
+    });
+  };
+  addSource(dieselFrom, parsedDiesel, ['diesel']);
+  addSource(gasFrom, parsedGas, ['unleaded', 'premium']);
+  addSource(
+    generalFrom,
+    parsedGeneral,
+    [
+      ...(parsedDiesel === null ? (['diesel'] as const) : []),
+      ...(parsedGas === null ? (['unleaded', 'premium'] as const) : []),
+    ]
+  );
   const deltaKnown = {
     diesel: dieselVal !== null,
     unleaded: gasVal !== null,
@@ -402,6 +470,7 @@ export function summarizeHeadlinesDirection(headlines: NewsHeadline[]): {
     confidencePercent,
     estimatedDeltaPhp,
     deltaKnown,
+    deltaSources,
     summary,
     drivers,
   };

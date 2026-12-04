@@ -66,6 +66,16 @@ export interface NewsTopicGroup {
   items: NewsHeadline[];
 }
 
+export interface DeltaSource {
+  fuels: Array<'diesel' | 'unleaded' | 'premium'>;
+  amount: number;
+  upTo: boolean;
+  title: string;
+  source: string;
+  url: string;
+  publishedAt: string;
+}
+
 export interface FuelForecast {
   direction: PriceDirection;
   confidence: 'high' | 'moderate' | 'low';
@@ -81,6 +91,8 @@ export interface FuelForecast {
   newsHeadlines: NewsHeadline[];
   /** False when no news article states a peso amount for that fuel. */
   deltaKnown?: { diesel: boolean; unleaded: boolean; premium: boolean };
+  /** The news articles the peso amounts were taken from. */
+  deltaSources?: DeltaSource[];
 }
 
 export interface CityFuelEntry {
@@ -134,6 +146,7 @@ export interface LiveFuelResult {
       premium: number;
     };
     deltaKnown?: { diesel: boolean; unleaded: boolean; premium: boolean };
+    deltaSources?: DeltaSource[];
     effectiveWindow: string;
     summary: string;
     drivers: ForecastDriver[];

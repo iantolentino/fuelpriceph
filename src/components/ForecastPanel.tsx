@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, ExternalLink, Minus } from 'lucide-react';
 import type {
+  DeltaSource,
   ForecastDriver,
   NewsHeadline,
   NewsTopicGroup,
@@ -22,6 +23,7 @@ interface ForecastPanelProps {
     premium: number;
   };
   deltaKnown?: { diesel: boolean; unleaded: boolean; premium: boolean };
+  deltaSources?: DeltaSource[];
   drivers: ForecastDriver[];
   headlines: NewsHeadline[];
   topicFeeds: NewsTopicGroup[];
@@ -73,6 +75,7 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
   summary,
   estimatedDeltaPhp,
   deltaKnown,
+  deltaSources = [],
   drivers,
   headlines,
   topicFeeds,
@@ -150,22 +153,41 @@ export const ForecastPanel: React.FC<ForecastPanelProps> = ({
             <div>
               <div className="text-[11px] text-slate-400">Diesel</div>
               <div className="font-mono tabular-nums font-bold text-white">
-                {deltaKnown && !deltaKnown.diesel ? <span className="font-sans font-normal text-slate-400">Not reported</span> : formatPhp(estimatedDeltaPhp.diesel, true)}
+                {deltaKnown && !deltaKnown.diesel ? <span className="font-sans font-normal text-slate-400">Not reported</span> : `${deltaSources.some((d) => d.upTo && d.fuels.includes('diesel')) ? 'up to ' : ''}${formatPhp(estimatedDeltaPhp.diesel, true)}`}
               </div>
             </div>
             <div>
               <div className="text-[11px] text-slate-400">Unleaded</div>
               <div className="font-mono tabular-nums font-bold text-white">
-                {deltaKnown && !deltaKnown.unleaded ? <span className="font-sans font-normal text-slate-400">Not reported</span> : formatPhp(estimatedDeltaPhp.unleaded, true)}
+                {deltaKnown && !deltaKnown.unleaded ? <span className="font-sans font-normal text-slate-400">Not reported</span> : `${deltaSources.some((d) => d.upTo && d.fuels.includes('unleaded')) ? 'up to ' : ''}${formatPhp(estimatedDeltaPhp.unleaded, true)}`}
               </div>
             </div>
             <div>
               <div className="text-[11px] text-slate-400">Premium</div>
               <div className="font-mono tabular-nums font-bold text-white">
-                {deltaKnown && !deltaKnown.premium ? <span className="font-sans font-normal text-slate-400">Not reported</span> : formatPhp(estimatedDeltaPhp.premium, true)}
+                {deltaKnown && !deltaKnown.premium ? <span className="font-sans font-normal text-slate-400">Not reported</span> : `${deltaSources.some((d) => d.upTo && d.fuels.includes('premium')) ? 'up to ' : ''}${formatPhp(estimatedDeltaPhp.premium, true)}`}
               </div>
             </div>
           </div>
+          {deltaSources.length > 0 && (
+            <div className="mt-2 pt-1.5 border-t border-white/10 text-[11px] text-slate-400 space-y-0.5">
+              {deltaSources.map((d) => (
+                <div key={d.url}>
+                  From{' '}
+                  <a
+                    href={d.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sky-300 hover:underline"
+                  >
+                    “{d.title}”
+                  </a>{' '}
+                  · {d.source}, {d.publishedAt}
+                  {d.fuels.length === 3 && ' (same amount for all fuels)'}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
