@@ -177,13 +177,19 @@ export function discoverLatestDoePdfUrl(
   html: string,
   filterRegex?: RegExp
 ): { url: string; periodLabel: string } | null {
+  return discoverDoePdfUrls(html, filterRegex)[0] ?? null;
+}
+
+/** All DOE report PDFs linked on the page, newest first. */
+export function discoverDoePdfUrls(
+  html: string,
+  filterRegex?: RegExp
+): Array<{ url: string; periodLabel: string }> {
   const matches = [
     ...html.matchAll(/https:\/\/d24qbtp4vooyzi\.cloudfront\.net\/api\/media\/file\/[^"\\\s<>]+\.pdf/gi),
   ].map((m) => m[0]);
 
   const unique = [...new Set(matches)].filter((u) => (filterRegex ? filterRegex.test(u) : true));
-  if (unique.length === 0) return null;
-
   const scored = unique.map((url) => {
     const file = url.split('/').pop() ?? url;
     const { timestamp, periodLabel } = extractDateScoreFromPdfName(file);
@@ -191,10 +197,13 @@ export function discoverLatestDoePdfUrl(
   });
 
   scored.sort((a, b) => b.timestamp - a.timestamp);
-  return {
-    url: scored[0].url,
-    periodLabel: scored[0].periodLabel,
-  };
+  // DOE sometimes mistypes dates in file names (e.g. "10-17 December" for Dec 1-7).
+  // Never show a future week; still keep the report since it's the newest one.
+  const tomorrow = Date.now() + 86_400_000;
+  return scored.map(({ url, periodLabel, timestamp }) => ({
+    url,
+    periodLabel: timestamp > tomorrow ? 'latest report' : periodLabel,
+  }));
 }
 
 function parseContentStreamTokens(inf: string, globalCidOffset?: number): PdfTextToken[] {

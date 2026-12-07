@@ -6,7 +6,7 @@ import type {
 } from '../types/fuel.js';
 import {
   type CityMatcherSpec,
-  discoverLatestDoePdfUrl,
+  discoverDoePdfUrls,
   extractPdfTextTokens,
   type GlobalPetrolBenchmark,
   type ParsedDoeCityFuel,
@@ -114,7 +114,7 @@ async function fetchWithTimeout(url: string, timeoutMs = 8000): Promise<Response
   }
 }
 
-async function fetchTextSafe(url: string, timeoutMs = 7000): Promise<string> {
+async function fetchTextSafe(url: string, timeoutMs = 20000): Promise<string> {
   try {
     const resp = await fetchWithTimeout(url, timeoutMs);
     if (!resp.ok) return '';
@@ -124,7 +124,7 @@ async function fetchTextSafe(url: string, timeoutMs = 7000): Promise<string> {
   }
 }
 
-async function fetchBufferSafe(url: string, timeoutMs = 9500): Promise<Buffer | null> {
+async function fetchBufferSafe(url: string, timeoutMs = 20000): Promise<Buffer | null> {
   try {
     const resp = await fetchWithTimeout(url, timeoutMs);
     if (!resp.ok) return null;
@@ -183,39 +183,36 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
   const dieselBench = gppDieselHtml ? parseGlobalPetrolPricesHtml(gppDieselHtml) : null;
 
   const pdfJobs: Array<{
-    info: { url: string; periodLabel: string } | null;
+    infos: Array<{ url: string; periodLabel: string }>;
     specs: CityMatcherSpec[];
   }> = [
-    { info: ncrHtml ? discoverLatestDoePdfUrl(ncrHtml) : null, specs: NCR_SPECS },
-    { info: nlHtml ? discoverLatestDoePdfUrl(nlHtml) : null, specs: NORTH_LUZON_SPECS },
-    {
-      info: slHtml ? discoverLatestDoePdfUrl(slHtml, /CALABARZON|IV-A/i) : null,
-      specs: REGION_4A_SPECS,
-    },
-    {
-      info: slHtml ? discoverLatestDoePdfUrl(slHtml, /MIMAROPA|IV-B/i) : null,
-      specs: REGION_4B_SPECS,
-    },
-    {
-      info: slHtml ? discoverLatestDoePdfUrl(slHtml, /Bicol|Region%20V/i) : null,
-      specs: REGION_5_SPECS,
-    },
-    { info: visHtml ? discoverLatestDoePdfUrl(visHtml) : null, specs: VISAYAS_SPECS },
-    { info: minHtml ? discoverLatestDoePdfUrl(minHtml) : null, specs: MINDANAO_SPECS },
+    { infos: ncrHtml ? discoverDoePdfUrls(ncrHtml) : [], specs: NCR_SPECS },
+    { infos: nlHtml ? discoverDoePdfUrls(nlHtml) : [], specs: NORTH_LUZON_SPECS },
+    { infos: slHtml ? discoverDoePdfUrls(slHtml, /CALABARZON|IV-A/i) : [], specs: REGION_4A_SPECS },
+    { infos: slHtml ? discoverDoePdfUrls(slHtml, /MIMAROPA|IV-B/i) : [], specs: REGION_4B_SPECS },
+    { infos: slHtml ? discoverDoePdfUrls(slHtml, /Bicol|Region%20V/i) : [], specs: REGION_5_SPECS },
+    { infos: visHtml ? discoverDoePdfUrls(visHtml) : [], specs: VISAYAS_SPECS },
+    { infos: minHtml ? discoverDoePdfUrls(minHtml) : [], specs: MINDANAO_SPECS },
   ];
 
   const parsedByCityId: Record<string, ParsedDoeCityFuel> = {};
   let latestPeriodLabel = '';
 
+  // Newest report first. A city missing from it (DOE sometimes skips a province for a week)
+  // falls back to the most recent older DOE report that has it, labeled with that report's week.
+  // ponytail: checks up to 3 reports per region; widen if DOE skips cities for longer.
   await Promise.all(
     pdfJobs.map(async (job) => {
-      if (!job.info) return;
-      if (!latestPeriodLabel) latestPeriodLabel = job.info.periodLabel;
-      const buf = await fetchBufferSafe(job.info.url);
-      if (!buf) return;
-      const pages = extractPdfTextTokens(buf);
-      const parsed = parseDoeCityPrices(pages, job.specs, job.info.periodLabel);
-      Object.assign(parsedByCityId, parsed);
+      if (job.infos[0] && !latestPeriodLabel) latestPeriodLabel = job.infos[0].periodLabel;
+      let remaining = job.specs;
+      for (const info of job.infos.slice(0, 3)) {
+        if (remaining.length === 0) break;
+        const buf = await fetchBufferSafe(info.url);
+        if (!buf) continue;
+        const parsed = parseDoeCityPrices(extractPdfTextTokens(buf), remaining, info.periodLabel);
+        Object.assign(parsedByCityId, parsed);
+        remaining = remaining.filter((spec) => !parsed[spec.id]);
+      }
     })
   );
 
