@@ -1,20 +1,70 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
- 
-# Run and deploy your AI Studio app
+# FuelPricePH
 
-This contains everything you need to run your app locally.
+Weekly pump prices and next-week price outlook for cities across the Philippines.
 
-View your app in AI Studio: https://ai.studio/apps/ac5c0d1f-9411-4281-b088-57ab9ad25ccb
- 
-## Run Locally
+Live site: https://fuelpriceph.vercel.app
 
-**Prerequisites:**  Node.js
+![FuelPricePH dashboard](docs/screenshots/desktop.png)
 
+## Features
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+- **City pump prices** for Diesel, Unleaded and Premium, parsed from the Department of Energy (DOE) weekly price monitoring PDFs for Luzon, Visayas and Mindanao.
+- **Next week's outlook** built only from news published since the last Tuesday price change. Every expected amount links to the article it came from. If no article states an amount, the app shows "Not reported" instead of guessing.
+- **Latest fuel news** grouped by price changes, diesel, gasoline and DOE announcements.
+- **Fuel budget calculator** for motorcycles, cars and commuters: full-tank cost, weekly spend and the effect of next week's change.
+- **Simple and Detailed views**, city search, and a city list per island group.
+
+## Data sources
+
+| Data | Source |
+| --- | --- |
+| City pump prices | DOE weekly price monitoring reports (doe.gov.ph) |
+| Price outlook and news | Google News RSS (Inquirer, Philstar, GMA, ABS-CBN, PNA and others) |
+| Optional AI summary | Gemini or Groq, only when an API key is set |
+
+No mock prices are used. If DOE's newest report leaves a city out, the app uses the most recent earlier DOE report that includes it and labels the week. Data is cached for 10 minutes.
+
+## Tech stack
+
+- React 19, TypeScript, Vite, Tailwind CSS v4
+- Express API (`server.ts`), deployed on Vercel as a serverless function (`api/index.ts`)
+
+## Run locally
+
+Requires Node.js 20 or later.
+
+```bash
+npm install
+npm run dev
+```
+
+The app runs at http://localhost:3000.
+
+Optional: copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` or `GROQ_API_KEY` to enable the AI forecast option. The app works without them.
+
+## Tests
+
+```bash
+npx tsx --test src/utils/*.test.ts
+npx tsc --noEmit
+```
+
+## Deploy
+
+Pushing to `main` deploys to Vercel. Build settings are in `vercel.json`.
+
+## Project structure
+
+```
+api/index.ts                  Vercel serverless entry
+server.ts                     Express app and API routes
+src/server/liveLuzonService.ts  DOE and news fetching, caching
+src/utils/doePdfParser.ts     DOE PDF discovery and parsing
+src/utils/newsParser.ts       Headline classification and outlook
+src/utils/fuelCalculations.ts Budget calculator
+src/components/               UI components
+```
+
+## Disclaimer
+
+Prices are DOE monitoring figures and may differ from your local station. The outlook is based on news reports and is not an official announcement.
