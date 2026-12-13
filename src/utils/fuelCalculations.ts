@@ -1,8 +1,6 @@
 import type {
-  CityFuelEntry,
+  CityInfo,
   FuelKind,
-  IslandGroup,
-  PhilippineRegionId,
   PriceDirection,
   TransportMode,
   VehicleImpactInput,
@@ -34,36 +32,12 @@ export function computeDirectionFromDeltas(deltas: {
   return 'hold';
 }
 
-export function searchLuzonCities(
-  entries: CityFuelEntry[],
-  query: string,
-  regionFilter: PhilippineRegionId | 'ALL' = 'ALL',
-  islandFilter: IslandGroup | 'ALL' = 'ALL'
-): CityFuelEntry[] {
-  const trimmed = query.trim().toLowerCase();
-  const filteredByScope = entries.filter((entry) => {
-    if (islandFilter !== 'ALL' && entry.island !== islandFilter) return false;
-    if (regionFilter !== 'ALL' && entry.region !== regionFilter) return false;
-    return true;
-  });
-
-  if (!trimmed) {
-    return filteredByScope;
-  }
-
-  return filteredByScope.filter((entry) => {
-    const haystack = [
-      entry.city,
-      entry.province,
-      entry.island,
-      entry.region,
-      entry.regionName,
-      ...entry.aliases,
-    ]
-      .join(' ')
-      .toLowerCase();
-    return haystack.includes(trimmed);
-  });
+export function searchLuzonCities<T extends CityInfo>(entries: T[], query: string): T[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return entries;
+  return entries.filter((e) =>
+    [e.city, e.province, e.island, e.region, e.regionName, ...e.aliases].join(' ').toLowerCase().includes(q)
+  );
 }
 
 export function getDefaultPresetForMode(mode: TransportMode): {

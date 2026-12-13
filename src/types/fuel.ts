@@ -24,8 +24,6 @@ export type PhilippineRegionId =
   | 'Region XII'
   | 'Region XIII';
 
-export type LuzonRegionId = PhilippineRegionId;
-
 export interface FuelPriceSnapshot {
   diesel: number;
   unleaded: number;
@@ -95,7 +93,7 @@ export interface FuelForecast {
   deltaSources?: DeltaSource[];
 }
 
-export interface CityFuelEntry {
+export interface CityInfo {
   id: string;
   city: string;
   province: string;
@@ -103,13 +101,14 @@ export interface CityFuelEntry {
   region: PhilippineRegionId;
   regionName: string;
   aliases: string[];
-  prices: FuelPriceSnapshot;
-  forecast: FuelForecast;
-  stationBrands: string[];
-  notes: string;
 }
 
-export type WorkspacePage = 'forecast' | 'calculator' | 'index';
+export interface CityFuelEntry extends CityInfo {
+  prices: FuelPriceSnapshot;
+  forecast: FuelForecast;
+}
+
+export type WorkspacePage = 'forecast' | 'calculator';
 
 export type ViewMode = 'lite' | 'detailed';
 

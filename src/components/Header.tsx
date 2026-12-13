@@ -51,15 +51,6 @@ export const Header: React.FC<HeaderProps> = ({
             >
               Fuel Budget
             </button>
-            <button
-              type="button"
-              onClick={() => onSelectPage('index')}
-              className={`hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activePage === 'index' ? 'text-amber-300 underline' : ''
-              }`}
-            >
-              All Cities
-            </button>
           </nav>
         )}
 

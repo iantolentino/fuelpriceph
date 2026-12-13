@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LUZON_CITY_FUEL_DATA } from '../data/luzonFuelData';
+import { PH_CITY_FUEL_DATA } from '../data/luzonFuelData';
 import {
   calculateVehicleImpact,
   computeDirectionFromDeltas,
@@ -22,26 +22,15 @@ test('computeDirectionFromDeltas classifies hike, rollback, and hold thresholds'
   assert.equal(computeDirectionFromDeltas({ diesel: 0.1, unleaded: -0.05, premium: 0.05 }), 'hold');
 });
 
-test('searchLuzonCities filters by city, province, region, island group, and alias', () => {
-  const baguioMatches = searchLuzonCities(LUZON_CITY_FUEL_DATA, 'baguio');
+test('searchLuzonCities matches city, province and alias', () => {
+  const baguioMatches = searchLuzonCities(PH_CITY_FUEL_DATA, 'baguio');
   assert.equal(baguioMatches.length, 1);
   assert.equal(baguioMatches[0].region, 'CAR');
 
-  const caviteMatches = searchLuzonCities(LUZON_CITY_FUEL_DATA, 'cavite');
+  const caviteMatches = searchLuzonCities(PH_CITY_FUEL_DATA, 'cavite');
   assert.equal(caviteMatches.length, 1);
   assert.equal(caviteMatches[0].province, 'Cavite');
 
-  const ncrOnly = searchLuzonCities(LUZON_CITY_FUEL_DATA, '', 'NCR');
-  assert.ok(ncrOnly.length >= 4);
-  assert.ok(ncrOnly.every((item) => item.region === 'NCR'));
-
-  const visayasOnly = searchLuzonCities(LUZON_CITY_FUEL_DATA, '', 'ALL', 'Visayas');
-  assert.ok(visayasOnly.length >= 8);
-  assert.ok(visayasOnly.every((item) => item.island === 'Visayas'));
-
-  const mindanaoOnly = searchLuzonCities(LUZON_CITY_FUEL_DATA, '', 'ALL', 'Mindanao');
-  assert.ok(mindanaoOnly.length >= 9);
-  assert.ok(mindanaoOnly.every((item) => item.island === 'Mindanao'));
 });
 
 test('calculateVehicleImpact computes full tank and weekly delta for car and motorcycle', () => {

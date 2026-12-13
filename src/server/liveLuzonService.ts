@@ -89,6 +89,9 @@ const MINDANAO_SPECS: CityMatcherSpec[] = [
   { id: 'r13-surigao', cityRegex: /Surigao\s*City/i },
 ];
 
+// PH oil firms apply weekly pump adjustments every Tuesday at 6 AM.
+const NEXT_ADJUSTMENT = 'Next Tuesday, 6:00 AM';
+
 const CACHE_TTL_MS = 10 * 60 * 1000; // Auto-refresh every 10 minutes
 let cachedSnapshot: { data: LiveLuzonSnapshot; expiresAt: number } | null = null;
 let inFlightSnapshot: Promise<LiveLuzonSnapshot> | null = null;
@@ -183,7 +186,7 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
   const dieselBench = gppDieselHtml ? parseGlobalPetrolPricesHtml(gppDieselHtml) : null;
 
   const pdfJobs: Array<{
-    infos: Array<{ url: string; periodLabel: string }>;
+    infos: Array<{ url: string; periodLabel: string; timestamp: number }>;
     specs: CityMatcherSpec[];
   }> = [
     { infos: ncrHtml ? discoverDoePdfUrls(ncrHtml) : [], specs: NCR_SPECS },
@@ -197,13 +200,19 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
 
   const parsedByCityId: Record<string, ParsedDoeCityFuel> = {};
   let latestPeriodLabel = '';
+  let latestTs = 0;
 
   // Newest report first. A city missing from it (DOE sometimes skips a province for a week)
   // falls back to the most recent older DOE report that has it, labeled with that report's week.
   // ponytail: checks up to 3 reports per region; widen if DOE skips cities for longer.
   await Promise.all(
     pdfJobs.map(async (job) => {
-      if (job.infos[0] && !latestPeriodLabel) latestPeriodLabel = job.infos[0].periodLabel;
+      // Newest report across ALL regions, not whichever region finished downloading first.
+      const top = job.infos[0];
+      if (top && top.timestamp > latestTs) {
+        latestTs = top.timestamp;
+        latestPeriodLabel = top.periodLabel;
+      }
       let remaining = job.specs;
       for (const info of job.infos.slice(0, 3)) {
         if (remaining.length === 0) break;
@@ -259,7 +268,7 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
       },
       forecast: quickForecast
         ? {
-            ...entry.forecast,
+            effectiveWindow: NEXT_ADJUSTMENT,
             direction: quickForecast.direction,
             confidence: quickForecast.confidence,
             confidencePercent: quickForecast.confidencePercent,
@@ -270,7 +279,7 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
             drivers: quickForecast.drivers,
             newsHeadlines: quickHeadlines,
           }
-        : { ...entry.forecast, ...noNewsForecast },
+        : { effectiveWindow: NEXT_ADJUSTMENT, ...noNewsForecast },
     };
   });
 

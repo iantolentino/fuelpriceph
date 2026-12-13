@@ -1,253 +1,174 @@
-import React from 'react';
-import { AlertCircle, MapPin, RefreshCw, Search, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertCircle, KeyRound, MapPin, RefreshCw, X } from 'lucide-react';
 import { ISLAND_GROUPS } from '../data/luzonFuelData';
-import type { CityFuelEntry, IslandGroup, ProviderPreference } from '../types/fuel';
-import { formatPhp } from '../utils/fuelCalculations';
+import type { CityFuelEntry, ProviderPreference } from '../types/fuel';
 
 interface RightSidebarProps {
-  searchInputRef: React.RefObject<HTMLInputElement | null>;
-  searchInput: string;
-  onChangeSearch: (value: string) => void;
-  onClearSearch: () => void;
-  onSubmitSearch: (e: React.FormEvent) => void;
+  cities: CityFuelEntry[];
+  activeCityId: string;
+  onSelectCity: (city: CityFuelEntry) => void;
   provider: ProviderPreference;
   onChangeProvider: (provider: ProviderPreference) => void;
-  selectedIsland: IslandGroup;
-  onSelectIsland: (island: IslandGroup) => void;
-  islandCities: CityFuelEntry[];
-  activeCityId: string;
-  isLiveMode: boolean;
-  onSelectCity: (city: CityFuelEntry) => void;
+  apiKeys: { gemini: string; groq: string };
+  onChangeApiKey: (provider: 'gemini' | 'groq', key: string) => void;
+  serverCaps: { groqConfigured: boolean; geminiConfigured: boolean };
   onRefreshLive: () => void;
   isFetchingLive: boolean;
-  resolvedLocation: string;
-  resolvedRegion: string;
   liveNotice: string | null;
   onDismissNotice: () => void;
-  serverCaps: { groqConfigured: boolean; geminiConfigured: boolean };
 }
 
 export const RightSidebar: React.FC<RightSidebarProps> = ({
-  searchInputRef,
-  searchInput,
-  onChangeSearch,
-  onClearSearch,
-  onSubmitSearch,
+  cities,
+  activeCityId,
+  onSelectCity,
   provider,
   onChangeProvider,
-  selectedIsland,
-  onSelectIsland,
-  islandCities,
-  activeCityId,
-  isLiveMode,
-  onSelectCity,
+  apiKeys,
+  onChangeApiKey,
+  serverCaps,
   onRefreshLive,
   isFetchingLive,
-  resolvedLocation,
-  resolvedRegion,
   liveNotice,
   onDismissNotice,
-  serverCaps,
 }) => {
+  const [keyDraft, setKeyDraft] = useState('');
+  const aiProvider = provider === 'gemini' || provider === 'groq' ? provider : null;
+  const hasKey = aiProvider
+    ? Boolean(apiKeys[aiProvider]) ||
+      (aiProvider === 'gemini' ? serverCaps.geminiConfigured : serverCaps.groqConfigured)
+    : true;
+
   return (
     <aside
-      aria-label="Philippines city selector and forecast engine"
-      className="order-2 lg:order-3 w-full lg:w-80 shrink-0 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col gap-3.5 min-h-0 lg:overflow-hidden"
+      aria-label="City and forecast settings"
+      className="order-2 lg:order-3 w-full lg:w-72 shrink-0 bg-slate-900 border border-slate-800 rounded-xl p-4 flex flex-col gap-3 min-h-0"
     >
-      <form onSubmit={onSubmitSearch} className="space-y-2 shrink-0">
-        <label
-          htmlFor="city-region-search"
-          className="block font-display text-sm font-semibold text-white"
+      {/* ponytail: native <select> is the "button that opens a city list" — keyboard, mobile picker and a11y for free */}
+      <label className="block">
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mb-1">
+          <MapPin className="w-3.5 h-3.5 text-sky-400" aria-hidden="true" /> City
+        </span>
+        <select
+          value={activeCityId}
+          onChange={(e) => {
+            const next = cities.find((c) => c.id === e.target.value);
+            if (next) onSelectCity(next);
+          }}
+          className="w-full min-h-[44px] px-3 text-sm font-semibold bg-amber-400 text-slate-950 rounded-lg cursor-pointer focus:outline-none focus:ring-2 focus:ring-amber-200"
         >
-          Find your city
-        </label>
-        <div className="relative">
-          <Search
-            className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            ref={searchInputRef}
-            id="city-region-search"
-            type="text"
-            value={searchInput}
-            onChange={(e) => onChangeSearch(e.target.value)}
-            placeholder="Type a city, e.g. Cebu or Baguio"
-            className="w-full min-h-[42px] lg:min-h-0 pl-9 pr-9 py-1.5 text-sm bg-slate-950 border border-slate-700 rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
-          />
-          {searchInput && (
-            <button
-              type="button"
-              onClick={onClearSearch}
-              aria-label="Clear search query"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-white cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+          {ISLAND_GROUPS.map((island) => (
+            <optgroup key={island} label={island}>
+              {cities
+                .filter((c) => c.island === island)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.city}, {c.province}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
 
-        <button
-          type="submit"
-          disabled={isFetchingLive}
-          className="w-full min-h-[44px] lg:min-h-0 inline-flex items-center justify-center gap-2 px-3.5 py-2 lg:py-1.5 text-sm font-semibold text-slate-950 bg-amber-400 rounded-lg hover:bg-amber-300 disabled:opacity-60 transition-colors cursor-pointer"
-        >
-          <RefreshCw
-            className={`w-3.5 h-3.5 ${isFetchingLive ? 'animate-spin' : ''}`}
-            aria-hidden="true"
-          />
-          <span>{isFetchingLive ? 'Loading…' : 'Search'}</span>
-        </button>
-      </form>
+      <button
+        type="button"
+        disabled={isFetchingLive}
+        onClick={onRefreshLive}
+        className="inline-flex items-center justify-center gap-2 min-h-[36px] px-3 text-xs font-medium text-sky-300 bg-sky-950/60 border border-sky-500/40 rounded-lg hover:bg-sky-900/60 disabled:opacity-60 cursor-pointer"
+      >
+        <RefreshCw className={`w-3.5 h-3.5 ${isFetchingLive ? 'animate-spin' : ''}`} aria-hidden="true" />
+        {isFetchingLive ? 'Updating…' : 'Refresh prices'}
+      </button>
 
-      {(serverCaps.geminiConfigured || serverCaps.groqConfigured) && (
-      <div className="pt-2.5 border-t border-slate-800 space-y-1.5 shrink-0">
-        <label
-          htmlFor="forecast-engine-select"
-          className="block text-xs font-semibold text-slate-300"
-        >
-          Forecast made using
+      <div className="pt-3 border-t border-slate-800 space-y-2">
+        <label htmlFor="forecast-engine-select" className="block text-xs font-semibold text-slate-300">
+          Forecast by
         </label>
         <select
           id="forecast-engine-select"
           value={provider}
           onChange={(e) => onChangeProvider(e.target.value as ProviderPreference)}
-          className="w-full min-h-[40px] lg:min-h-0 px-2.5 py-1.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-amber-400"
+          className="w-full min-h-[40px] px-2.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-slate-100 focus:outline-none focus:border-amber-400"
         >
-          <option value="rss">
-            Latest news (default)
-          </option>
-          <option value="gemini">
-            Gemini AI{serverCaps.geminiConfigured ? '' : ' (not set up)'}
-          </option>
-          <option value="groq">
-            Groq AI{serverCaps.groqConfigured ? '' : ' (not set up)'}
-          </option>
+          <option value="rss">News headlines</option>
+          <option value="gemini">Gemini AI</option>
+          <option value="groq">Groq AI</option>
         </select>
-      </div>
-      )}
 
-      <div className="pt-2.5 border-t border-slate-800 space-y-1.5 shrink-0">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
-            <MapPin className="w-3.5 h-3.5 text-sky-400 shrink-0" aria-hidden="true" />
-            <span>Now showing</span>
-          </div>
-          <button
-            type="button"
-            disabled={isFetchingLive}
-            onClick={onRefreshLive}
-            className="min-h-[34px] lg:min-h-0 px-2.5 py-1 text-xs font-medium text-sky-300 bg-sky-950/60 border border-sky-500/40 rounded-md hover:bg-sky-900/60 disabled:opacity-60 transition-colors cursor-pointer"
+        {aiProvider && (
+          <form
+            className="space-y-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onChangeApiKey(aiProvider, keyDraft.trim());
+              setKeyDraft('');
+            }}
           >
-            Refresh
-          </button>
-        </div>
-
-        <div>
-          <div className="font-display text-base font-bold text-white leading-tight">
-            {resolvedLocation}
-          </div>
-          <div className="text-xs text-slate-400 truncate">{resolvedRegion}</div>
-        </div>
-
-        {liveNotice && (
-          <div
-            role="alert"
-            className="flex items-start justify-between gap-2 p-2.5 bg-amber-950/50 border border-amber-500/40 rounded-lg text-xs text-amber-200"
-          >
-            <div className="flex items-start gap-1.5">
-              <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>{liveNotice}</span>
-            </div>
-            <button
-              type="button"
-              onClick={onDismissNotice}
-              aria-label="Dismiss notice"
-              className="p-0.5 text-amber-300 hover:text-white shrink-0 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-          </div>
+            {apiKeys[aiProvider] ? (
+              <div className="flex items-center justify-between gap-2 text-xs text-emerald-300">
+                <span className="inline-flex items-center gap-1">
+                  <KeyRound className="w-3.5 h-3.5" aria-hidden="true" /> Your key is saved in this browser
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onChangeApiKey(aiProvider, '')}
+                  className="text-slate-400 hover:text-white underline cursor-pointer"
+                >
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={keyDraft}
+                  onChange={(e) => setKeyDraft(e.target.value)}
+                  placeholder={hasKey ? 'Optional: your own API key' : `Paste ${aiProvider === 'gemini' ? 'Gemini' : 'Groq'} API key`}
+                  aria-label={`${aiProvider} API key`}
+                  className="w-full min-h-[38px] px-2.5 text-xs bg-slate-950 border border-slate-700 rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+                />
+                <button
+                  type="submit"
+                  disabled={!keyDraft.trim()}
+                  className="w-full min-h-[34px] text-xs font-semibold text-slate-950 bg-amber-400 rounded-lg disabled:opacity-50 cursor-pointer"
+                >
+                  Save key
+                </button>
+                <a
+                  href={aiProvider === 'gemini' ? 'https://aistudio.google.com/apikey' : 'https://console.groq.com/keys'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block text-[11px] text-sky-300 hover:underline"
+                >
+                  Get a free key
+                </a>
+              </>
+            )}
+          </form>
         )}
       </div>
 
-      <div className="pt-2.5 border-t border-slate-800 lg:flex-1 lg:min-h-0 flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2 shrink-0">
-          <span className="text-xs font-semibold text-slate-300">
-            Or pick a city
-          </span>
-          <span className="text-xs font-mono tabular-nums text-slate-400">
-            {islandCities.length} cities
-          </span>
-        </div>
-
+      {liveNotice && (
         <div
-          role="tablist"
-          aria-label="Select Philippine island group"
-          className="grid grid-cols-3 gap-1 p-1 bg-slate-950 border border-slate-800 rounded-lg shrink-0"
+          role="alert"
+          className="flex items-start justify-between gap-2 p-2.5 bg-amber-950/50 border border-amber-500/40 rounded-lg text-xs text-amber-200"
         >
-          {ISLAND_GROUPS.map((island) => {
-            const active = selectedIsland === island;
-            return (
-              <button
-                key={island}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onSelectIsland(island)}
-                className={`min-h-[38px] lg:min-h-0 px-2 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-amber-400 text-slate-950'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
-                }`}
-              >
-                {island}
-              </button>
-            );
-          })}
+          <span className="flex items-start gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+            {liveNotice}
+          </span>
+          <button
+            type="button"
+            onClick={onDismissNotice}
+            aria-label="Dismiss notice"
+            className="p-0.5 text-amber-300 hover:text-white shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
         </div>
-
-        <div className="max-h-72 sm:max-h-80 lg:max-h-none lg:flex-1 min-h-0 overflow-y-auto pr-1">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-col gap-1.5 lg:gap-1">
-            {islandCities.map((city) => {
-              const active = activeCityId === city.id;
-              return (
-                <button
-                  key={city.id}
-                  type="button"
-                  onClick={() => onSelectCity(city)}
-                  className={`w-full shrink-0 min-h-[48px] lg:min-h-0 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer flex items-center justify-between gap-2 border ${
-                    active
-                      ? 'bg-sky-500/15 text-white border-sky-400/70'
-                      : 'bg-slate-950/60 text-slate-200 border-slate-800 hover:bg-slate-800/70 hover:border-slate-700'
-                  }`}
-                >
-                  <span className="min-w-0">
-                    <span className="block text-xs font-semibold truncate text-white">
-                      {city.city}
-                    </span>
-                    <span
-                      className={`block text-[11px] truncate ${
-                        active ? 'text-sky-200' : 'text-slate-400'
-                      }`}
-                    >
-                      {city.province} · {city.region}
-                    </span>
-                  </span>
-                  <span className="text-right shrink-0">
-                    <span className="block font-mono tabular-nums text-xs font-bold text-amber-300">
-                      Diesel {formatPhp(city.prices.diesel)}
-                    </span>
-                    <span className="block font-mono tabular-nums text-[10px] text-emerald-300">
-                      Unleaded {formatPhp(city.prices.unleaded)}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+      )}
     </aside>
   );
 };

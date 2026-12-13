@@ -1,17 +1,14 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CommuterCalculator } from './components/CommuterCalculator';
 import { ForecastPanel } from './components/ForecastPanel';
 import { FuelPriceStrip } from './components/FuelPriceStrip';
 import { Header } from './components/Header';
 import { LiteFuelView } from './components/LiteFuelView';
-import { LuzonIndexTable } from './components/LuzonIndexTable';
 import { RightSidebar } from './components/RightSidebar';
 import type {
   CityFuelEntry,
   FuelKind,
-  IslandGroup,
   LiveFuelResult,
-  PhilippineRegionId,
   ProviderPreference,
   ViewMode,
   WorkspacePage,
@@ -21,11 +18,31 @@ import {
   getTodayManilaIso,
   resolveDatePeriodByIso,
 } from './utils/datePeriods';
-import { formatPhp, searchLuzonCities } from './utils/fuelCalculations';
+import { formatPhp } from './utils/fuelCalculations';
+
+const AUTO_REFRESH_MS = 10 * 60 * 1000; // matches the server cache TTL
+
+function readStorage(key: string): string {
+  try {
+    return window.localStorage.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeStorage(key: string, value: string) {
+  try {
+    if (value) window.localStorage.setItem(key, value);
+    else window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage failures in restricted contexts
+  }
+}
 
 // Prices only come from the live API (DOE reports + news). No built-in price data is shown.
 export default function App() {
   const [cities, setCities] = useState<CityFuelEntry[] | null>(null);
+  const [latestLabel, setLatestLabel] = useState('');
   const [loadError, setLoadError] = useState(false);
 
   async function loadCities() {
@@ -33,8 +50,9 @@ export default function App() {
     try {
       const res = await fetch('/api/luzon/index?refresh=1');
       if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as { cities?: CityFuelEntry[] };
+      const data = (await res.json()) as { cities?: CityFuelEntry[]; doePeriodLabel?: string };
       if (!data?.cities?.length) throw new Error('empty');
+      setLatestLabel(data.doePeriodLabel ?? '');
       setCities(data.cities);
     } catch {
       setLoadError(true);
@@ -65,14 +83,21 @@ export default function App() {
     );
   }
 
-  return <Dashboard initialCities={cities} />;
+  return <Dashboard initialCities={cities} initialLatestLabel={latestLabel} />;
 }
 
-function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
+function Dashboard({
+  initialCities,
+  initialLatestLabel,
+}: {
+  initialCities: CityFuelEntry[];
+  initialLatestLabel: string;
+}) {
+  // The visitor's saved city, else Angeles.
   const DEFAULT_CITY =
-    initialCities.find((c) => c.id === 'r3-angeles') ?? initialCities[0];
-
-  const searchInputRef = useRef<HTMLInputElement>(null);
+    initialCities.find((c) => c.id === readStorage('fuelpriceph:city')) ??
+    initialCities.find((c) => c.id === 'r3-angeles') ??
+    initialCities[0];
 
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
     try {
@@ -83,11 +108,12 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
   });
   const [selectedDateIso, setSelectedDateIso] = useState<string>(() => getTodayManilaIso());
   const [activePage, setActivePage] = useState<WorkspacePage>('forecast');
-  const [searchInput, setSearchInput] = useState<string>('');
-  const [sidebarIsland, setSidebarIsland] = useState<IslandGroup>(DEFAULT_CITY.island);
-  const [indexIslandFilter, setIndexIslandFilter] = useState<IslandGroup | 'ALL'>('ALL');
-  const [regionFilter, setRegionFilter] = useState<PhilippineRegionId | 'ALL'>('ALL');
   const [phCities, setPhCities] = useState<CityFuelEntry[]>(initialCities);
+  const [latestLabel, setLatestLabel] = useState(initialLatestLabel);
+  const [apiKeys, setApiKeys] = useState(() => ({
+    gemini: readStorage('fuelpriceph:key:gemini'),
+    groq: readStorage('fuelpriceph:key:groq'),
+  }));
   const [selectedCityId, setSelectedCityId] = useState<string>(DEFAULT_CITY.id);
   const [selectedFuel, setSelectedFuel] = useState<FuelKind>('unleaded');
   const [provider, setProvider] = useState<ProviderPreference>('rss');
@@ -109,9 +135,10 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
     try {
       const res = await fetch(`/api/luzon/index${forceRefresh ? '?refresh=1' : ''}`);
       if (!res.ok) return;
-      const data = (await res.json()) as { cities?: CityFuelEntry[] };
+      const data = (await res.json()) as { cities?: CityFuelEntry[]; doePeriodLabel?: string };
       if (data?.cities && data.cities.length > 0) {
         setPhCities(data.cities);
+        if (data.doePeriodLabel) setLatestLabel(data.doePeriodLabel);
       }
     } catch {
       // Keep existing city dataset on transient network hiccup
@@ -136,15 +163,15 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const islandCities = useMemo(
-    () => phCities.filter((city) => city.island === sidebarIsland),
-    [phCities, sidebarIsland]
-  );
-
-  const filteredIndexCities = useMemo(
-    () => searchLuzonCities(phCities, searchInput, regionFilter, indexIslandFilter),
-    [phCities, searchInput, regionFilter, indexIslandFilter]
-  );
+  // Keep prices and news current while the tab stays open.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      void refreshCityIndex(false);
+      void fetchLivePrices(selectedCity.city, false);
+    }, AUTO_REFRESH_MS);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCity.id, provider, apiKeys]);
 
   const activePrices = useMemo(() => {
     if (liveResult) {
@@ -178,8 +205,6 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
       {
         kind: 'diesel' as const,
         label: 'Diesel',
-        spec: 'For jeepneys, trucks & SUVs',
-        audience: 'Jeepneys & SUVs',
         price: activePrices.diesel,
         rangeText:
           liveResult?.prices.dieselRange ??
@@ -192,8 +217,6 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
       {
         kind: 'unleaded' as const,
         label: 'Unleaded',
-        spec: 'For most cars & motorcycles',
-        audience: 'Cars & Motorcycles',
         price: activePrices.unleaded,
         rangeText:
           liveResult?.prices.unleadedRange ??
@@ -206,8 +229,6 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
       {
         kind: 'premium' as const,
         label: 'Premium',
-        spec: 'For high-performance engines',
-        audience: 'Performance Cars',
         price: activePrices.premium,
         rangeText:
           liveResult?.prices.premiumRange ??
@@ -234,7 +255,12 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
       const response = await fetch('/api/fuel/live', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: trimmed, provider, refresh: forceRefresh }),
+        body: JSON.stringify({
+          query: trimmed,
+          provider,
+          refresh: forceRefresh,
+          apiKey: provider === 'gemini' || provider === 'groq' ? apiKeys[provider] || undefined : undefined,
+        }),
       });
 
       const data = (await response.json()) as LiveFuelResult & { error?: string };
@@ -257,31 +283,9 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
     }
   }
 
-  function handleSearchSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const trimmed = searchInput.trim();
-    if (!trimmed) {
-      setLiveNotice('Enter a Philippine city, province, or region to search.');
-      return;
-    }
-
-    const matches = searchLuzonCities(phCities, trimmed, 'ALL', 'ALL');
-    if (matches.length > 0) {
-      setSelectedCityId(matches[0].id);
-      setSidebarIsland(matches[0].island);
-      if (regionFilter !== 'ALL' && matches[0].region !== regionFilter) {
-        setRegionFilter('ALL');
-      }
-      if (indexIslandFilter !== 'ALL' && matches[0].island !== indexIslandFilter) {
-        setIndexIslandFilter('ALL');
-      }
-    }
-    void fetchLivePrices(trimmed, false);
-  }
-
   function handleSelectCity(city: CityFuelEntry) {
     setSelectedCityId(city.id);
-    setSidebarIsland(city.island);
+    writeStorage('fuelpriceph:city', city.id);
     setLiveNotice(null);
     void fetchLivePrices(city.city, false);
   }
@@ -303,10 +307,9 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
         todayIso: getTodayManilaIso(),
         currentPrices: activePrices,
         currentDeltas: activeDeltas,
-        weeklyTrend: selectedCity.prices.weeklyTrend,
         sourceLabel: sourceBadge,
       }),
-    [activePrices, activeDeltas, selectedCity.prices.weeklyTrend, sourceBadge]
+    [activePrices, activeDeltas, sourceBadge]
   );
 
   const activeDatePeriod = useMemo(
@@ -369,19 +372,19 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
             isLoading={isFetchingLive}
             locationHeading={liveResult ? liveResult.resolvedLocation : selectedCity.city}
             sourceBadge={sourceBadge}
+            latestLabel={latestLabel}
           />
 
           {/* Compact Mobile & Tablet Workspace Switcher right below the 3-Part Pump Breakdown */}
           <div
             role="tablist"
             aria-label="Switch dashboard view"
-            className="lg:hidden grid grid-cols-3 gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl shrink-0"
+            className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl shrink-0"
           >
             {(
               [
                 { id: 'forecast', label: 'Forecast' },
                 { id: 'calculator', label: 'Fuel Budget' },
-                { id: 'index', label: 'All Cities' },
               ] as const
             ).map((tab) => {
               const active = activePage === tab.id;
@@ -459,69 +462,28 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
               />
             )}
 
-            {activePage === 'index' && (
-              <LuzonIndexTable
-                cities={filteredIndexCities}
-                selectedCityId={selectedCity.id}
-                islandFilter={indexIslandFilter}
-                onChangeIslandFilter={setIndexIslandFilter}
-                regionFilter={regionFilter}
-                onChangeRegionFilter={setRegionFilter}
-                onSelectCity={handleSelectCity}
-                onClearSearch={() => {
-                  setSearchInput('');
-                  setIndexIslandFilter('ALL');
-                  setRegionFilter('ALL');
-                  setLiveNotice(null);
-                }}
-                onRunLiveSearchForQuery={() => void fetchLivePrices(searchInput, false)}
-                hasSearchQuery={searchInput.trim().length > 0}
-                searchQuery={searchInput.trim()}
-              />
-            )}
           </div>
         </div>
 
-        {/* Right Sidebar: Search Bar, Engine Options, Island Group & City Price Selector */}
         <RightSidebar
-          searchInputRef={searchInputRef}
-          searchInput={searchInput}
-          onChangeSearch={(val) => {
-            setSearchInput(val);
-            if (liveNotice) setLiveNotice(null);
-          }}
-          onClearSearch={() => {
-            setSearchInput('');
-            setLiveNotice(null);
-          }}
-          onSubmitSearch={handleSearchSubmit}
+          cities={phCities}
+          activeCityId={selectedCity.id}
+          onSelectCity={handleSelectCity}
           provider={provider}
           onChangeProvider={(nextProvider) => {
             setProvider(nextProvider);
             setLiveNotice(null);
           }}
-          selectedIsland={sidebarIsland}
-          onSelectIsland={setSidebarIsland}
-          islandCities={islandCities}
-          activeCityId={selectedCity.id}
-          isLiveMode={Boolean(liveResult)}
-          onSelectCity={handleSelectCity}
-          onRefreshLive={() =>
-            void fetchLivePrices(
-              liveResult ? liveResult.query : `${selectedCity.city}, ${selectedCity.province}`,
-              true
-            )
-          }
+          apiKeys={apiKeys}
+          onChangeApiKey={(which, key) => {
+            writeStorage(`fuelpriceph:key:${which}`, key);
+            setApiKeys((prev) => ({ ...prev, [which]: key }));
+          }}
+          serverCaps={serverCaps}
+          onRefreshLive={() => void fetchLivePrices(selectedCity.city, true)}
           isFetchingLive={isFetchingLive}
-          resolvedLocation={liveResult ? liveResult.resolvedLocation : selectedCity.city}
-          resolvedRegion={
-            liveResult
-              ? liveResult.regionLabel
-              : `${selectedCity.province} · ${selectedCity.region} (${selectedCity.regionName})`
-          }
           liveNotice={liveNotice}
           onDismissNotice={() => setLiveNotice(null)}
-          serverCaps={serverCaps}
         />
       </main>
       )}
@@ -529,7 +491,7 @@ function Dashboard({ initialCities }: { initialCities: CityFuelEntry[] }) {
       <footer className="py-2.5 lg:py-0 lg:h-10 shrink-0 border-t border-slate-800 bg-slate-900">
         <div className="max-w-[1440px] mx-auto h-full px-3 sm:px-5 lg:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-4 text-xs text-slate-400">
           <div className="truncate max-w-full">
-            Prices from the Department of Energy (DOE) · Updated every 10 minutes
+            Source: DOE weekly pump price reports
           </div>
         </div>
       </footer>

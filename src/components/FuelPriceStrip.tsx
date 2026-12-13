@@ -6,8 +6,6 @@ import { formatPhp } from '../utils/fuelCalculations';
 interface FuelCardItem {
   kind: FuelKind;
   label: string;
-  spec: string;
-  audience: string;
   price: number;
   rangeText: string;
   delta: number;
@@ -21,7 +19,7 @@ interface FuelPriceStripProps {
   isLoading: boolean;
   locationHeading: string;
   sourceBadge?: string;
-  liteMode?: boolean;
+  latestLabel?: string;
   isHistoricalDate?: boolean;
 }
 
@@ -38,7 +36,6 @@ const FUEL_THEMES: Record<
     selectedBorder: string;
     idleBorder: string;
     gradeLabel: string;
-    tagSurface: string;
   }
 > = {
   diesel: {
@@ -46,21 +43,18 @@ const FUEL_THEMES: Record<
     selectedBorder: 'border-amber-400 ring-1 ring-amber-400',
     idleBorder: 'border-amber-500/30 hover:border-amber-400/75',
     gradeLabel: 'text-amber-300',
-    tagSurface: 'text-amber-200/75',
   },
   unleaded: {
     surface: 'bg-emerald-950/30',
     selectedBorder: 'border-emerald-400 ring-1 ring-emerald-400',
     idleBorder: 'border-emerald-500/30 hover:border-emerald-400/75',
     gradeLabel: 'text-emerald-300',
-    tagSurface: 'text-emerald-200/75',
   },
   premium: {
     surface: 'bg-sky-950/30',
     selectedBorder: 'border-sky-400 ring-1 ring-sky-400',
     idleBorder: 'border-sky-500/30 hover:border-sky-400/75',
     gradeLabel: 'text-sky-300',
-    tagSurface: 'text-sky-200/75',
   },
 };
 
@@ -114,7 +108,7 @@ export const FuelPriceStrip: React.FC<FuelPriceStripProps> = ({
   isLoading,
   locationHeading,
   sourceBadge,
-  liteMode = false,
+  latestLabel,
   isHistoricalDate = false,
 }) => {
   return (
@@ -127,11 +121,23 @@ export const FuelPriceStrip: React.FC<FuelPriceStripProps> = ({
           >
             Fuel prices in <span className="text-sky-300">{locationHeading}</span>
           </h1>
-          {sourceBadge && (
-            <span className="text-[11px] font-medium text-emerald-300 bg-emerald-950/60 border border-emerald-500/35 px-2 py-0.5 rounded-md">
-              {sourceBadge}
-            </span>
-          )}
+          {sourceBadge && (() => {
+            // DOE doesn't list every city every week; flag when this city's newest report is older.
+            const stale = Boolean(latestLabel) && sourceBadge !== latestLabel;
+            return (
+              <span
+                title={stale ? `DOE's newest report (${latestLabel}) has no data for this city yet` : undefined}
+                className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${
+                  stale
+                    ? 'text-amber-300 bg-amber-950/60 border-amber-500/35'
+                    : 'text-emerald-300 bg-emerald-950/60 border-emerald-500/35'
+                }`}
+              >
+                {sourceBadge}
+                {stale && ' · newest DOE report for this city'}
+              </span>
+            );
+          })()}
         </div>
       </div>
 
@@ -174,7 +180,6 @@ export const FuelPriceStrip: React.FC<FuelPriceStripProps> = ({
                   <h2 className={`font-display text-base font-bold leading-tight ${theme.gradeLabel}`}>
                     {item.label}
                   </h2>
-                  <p className={`text-[11px] ${theme.tagSurface}`}>{item.spec}</p>
                 </div>
                 <MiniSparkline values={item.trendValues} direction={dir} />
               </div>

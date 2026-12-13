@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import zlib from 'zlib';
 import {
-  discoverLatestDoePdfUrl,
+  discoverDoePdfUrls,
   extractDateScoreFromPdfName,
   extractPdfTextTokens,
   parseDoeCityPrices,
@@ -21,13 +21,13 @@ test('extractDateScoreFromPdfName sorts newer DOE PDF dates ahead of older ones'
   assert.match(newest.periodLabel, /Nov 24–30, 2026/i);
 });
 
-test('discoverLatestDoePdfUrl selects the newest matching DOE PDF link from HTML', () => {
+test('discoverDoePdfUrls ranks the newest matching DOE PDF link from HTML', () => {
   const html = `
     <a href="https://d24qbtp4vooyzi.cloudfront.net/api/media/file/Region%20IV-A%20CALABARZON%20LF%2010-16%20Nov%202026.pdf">Old</a>
     <a href="https://d24qbtp4vooyzi.cloudfront.net/api/media/file/Region%20IV-A%20CALABARZON%20for%2024-30%20November%202026%20LF.pdf">New</a>
     <a href="https://d24qbtp4vooyzi.cloudfront.net/api/media/file/Region%20IV-B%20MIMAROPA%20for%2024-30%20November%202026%20LF.pdf">Other</a>
   `;
-  const best4A = discoverLatestDoePdfUrl(html, /CALABARZON|IV-A/i);
+  const best4A = discoverDoePdfUrls(html, /CALABARZON|IV-A/i)[0];
   assert.ok(best4A);
   assert.ok(best4A.url.includes('24-30%20November%202026'));
 });
@@ -169,6 +169,26 @@ test('parseGlobalPetrolPricesHtml extracts live benchmark price and historical p
   assert.equal(parsed.dateLabel, '30-Nov-2026');
   assert.equal(parsed.current, 66.9);
   assert.equal(parsed.oneMonthAgo, 84.2);
-  assert.equal(parsed.threeMonthsAgo, 74.7);
-  assert.equal(parsed.oneYearAgo, 59.8);
+});
+
+test('parseDoeCityPrices reads one-decimal station ranges and skips a heading match', () => {
+  const t = (col: number, row: number, txt: string) => ({ col, row, txt, rotated: false });
+  // Visayas-style wide page: a province heading "Bacolod City" far from the rows, then the real row block.
+  const page = [
+    t(254, 1990, 'Bacolod City'),
+    t(377, 1923, 'Bacolod City'),
+    t(478, 1937, 'RON 95'), t(617, 1937, '68.6 - 82.4'), t(1424, 1937, '65.40'), t(1664, 1937, '68.20'),
+    t(478, 1923, 'RON 91'), t(617, 1923, '67.6 - 68.5'), t(1424, 1923, '64.80'), t(1664, 1923, '68.50'),
+    t(478, 1909, 'DIESEL'), t(617, 1909, '67.5 - 83.5'), t(797, 1909, '84.6 - 85.5'), t(1424, 1909, '67.50'), t(1664, 1909, '85.50'),
+  ];
+  const parsed = parseDoeCityPrices([page], [{ id: 'bac', cityRegex: /^Bacolod\s*City/i }], 'X');
+  assert.equal(parsed.bac.diesel.common, 85.5);
+  assert.equal(parsed.bac.unleaded.common, 68.5);
+});
+
+test('discoverDoePdfUrls ranks a future-dated (mistyped) DOE file below real ones', () => {
+  const base = 'https://d24qbtp4vooyzi.cloudfront.net/api/media/file/';
+  const html = `${base}MFO%20LFRO%2010-17%20December%202099.pdf ${base}MFO%20LFRO%20for%208-14%20December%202026.pdf`;
+  const list = discoverDoePdfUrls(html);
+  assert.match(list[0].url, /8-14/);
 });

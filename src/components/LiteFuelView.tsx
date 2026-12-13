@@ -49,8 +49,6 @@ export const LiteFuelView: React.FC<LiteFuelViewProps> = ({
     {
       kind: 'diesel' as const,
       label: 'Diesel',
-      spec: 'For jeepneys, trucks & SUVs',
-      audience: 'Jeepneys & SUVs',
       price: activePeriod.prices.diesel,
       rangeText:
         activePeriod.id === 'current' && liveRangeOverrides?.dieselRange
@@ -66,8 +64,6 @@ export const LiteFuelView: React.FC<LiteFuelViewProps> = ({
     {
       kind: 'unleaded' as const,
       label: 'Unleaded',
-      spec: 'For most cars & motorcycles',
-      audience: 'Cars & Motorcycles',
       price: activePeriod.prices.unleaded,
       rangeText:
         activePeriod.id === 'current' && liveRangeOverrides?.unleadedRange
@@ -83,8 +79,6 @@ export const LiteFuelView: React.FC<LiteFuelViewProps> = ({
     {
       kind: 'premium' as const,
       label: 'Premium',
-      spec: 'For high-performance engines',
-      audience: 'Performance Cars',
       price: activePeriod.prices.premium,
       rangeText:
         activePeriod.id === 'current' && liveRangeOverrides?.premiumRange
@@ -219,7 +213,6 @@ export const LiteFuelView: React.FC<LiteFuelViewProps> = ({
           isLoading={isLoading}
           locationHeading={locationHeading}
           sourceBadge={activePeriod.badgeText}
-          liteMode
           isHistoricalDate={!isCurrentOrFuture}
         />
       </div>

@@ -24,8 +24,6 @@ export interface GlobalPetrolBenchmark {
   dateLabel: string | null;
   current: number | null;
   oneMonthAgo: number | null;
-  threeMonthsAgo: number | null;
-  oneYearAgo: number | null;
 }
 
 const MONTH_MAP: Record<string, number> = {
@@ -173,18 +171,10 @@ export function extractDateScoreFromPdfName(filename: string): {
   return { timestamp: 0, periodLabel: 'Recent DOE Report' };
 }
 
-export function discoverLatestDoePdfUrl(
-  html: string,
-  filterRegex?: RegExp
-): { url: string; periodLabel: string } | null {
-  return discoverDoePdfUrls(html, filterRegex)[0] ?? null;
-}
-
-/** All DOE report PDFs linked on the page, newest first. */
 export function discoverDoePdfUrls(
   html: string,
   filterRegex?: RegExp
-): Array<{ url: string; periodLabel: string }> {
+): Array<{ url: string; periodLabel: string; timestamp: number }> {
   const matches = [
     ...html.matchAll(/https:\/\/d24qbtp4vooyzi\.cloudfront\.net\/api\/media\/file\/[^"\\\s<>]+\.pdf/gi),
   ].map((m) => m[0]);
@@ -196,14 +186,12 @@ export function discoverDoePdfUrls(
     return { url, timestamp, periodLabel };
   });
 
-  scored.sort((a, b) => b.timestamp - a.timestamp);
-  // DOE sometimes mistypes dates in file names (e.g. "10-17 December" for Dec 1-7).
-  // Never show a future week; still keep the report since it's the newest one.
+  // DOE sometimes mistypes dates in file names (e.g. "10-17 December" uploaded for Dec 1-7).
+  // A future-dated file can't be the newest real report: rank it last, keep DOE's label.
   const tomorrow = Date.now() + 86_400_000;
-  return scored.map(({ url, periodLabel, timestamp }) => ({
-    url,
-    periodLabel: timestamp > tomorrow ? 'latest report' : periodLabel,
-  }));
+  for (const s of scored) if (s.timestamp > tomorrow) s.timestamp = 0;
+  scored.sort((a, b) => b.timestamp - a.timestamp);
+  return scored;
 }
 
 function parseContentStreamTokens(inf: string, globalCidOffset?: number): PdfTextToken[] {
@@ -353,7 +341,8 @@ function estimateRotatedPageTiltSlope(page: PdfTextToken[]): number {
 
 function extractValidPrices(tokens: PdfTextToken[]): number[] {
   return tokens
-    .flatMap((t) => t.txt.match(/\d{2,3}\.\d{2}/g) ?? [])
+    // DOE mixes "85.50" and "84.6 - 85.5"; accept 1 or 2 decimals.
+    .flatMap((t) => t.txt.match(/\d{2,3}\.\d{1,2}/g) ?? [])
     .map(Number)
     .filter((n) => Number.isFinite(n) && n >= 42 && n <= 150);
 }
@@ -393,8 +382,8 @@ export function parseDoeCityPrices(
         continue;
       }
 
-      const hit = page.find((t) => t.col <= maxLeftCol && spec.cityRegex.test(t.txt));
-      if (!hit) continue;
+      // A city name can appear more than once (e.g. a province heading); try each until one parses.
+      for (const hit of page.filter((t) => t.col <= maxLeftCol && spec.cityRegex.test(t.txt))) {
 
       const nearby = page.filter((t) => Math.abs(t.row - hit.row) <= 45);
 
@@ -561,6 +550,8 @@ export function parseDoeCityPrices(
           premium,
           periodLabel,
         };
+        break;
+      }
       }
     }
   }
@@ -583,8 +574,6 @@ export function parseGlobalPetrolPricesHtml(html: string): GlobalPetrolBenchmark
     /(?:Latest price|Current price|gasoline price|diesel price)[^0-9]{0,25}([0-9]{2,3}\.[0-9]{2})/i
   );
   const oneMonthMatch = clean.match(/One month ago\s+([0-9]{2,3}\.[0-9]{2})/i);
-  const threeMonthMatch = clean.match(/Three months ago\s+([0-9]{2,3}\.[0-9]{2})/i);
-  const oneYearMatch = clean.match(/One year ago\s+([0-9]{2,3}\.[0-9]{2})/i);
 
   const toNum = (m: RegExpMatchArray | null): number | null => {
     if (!m?.[1]) return null;
@@ -596,7 +585,5 @@ export function parseGlobalPetrolPricesHtml(html: string): GlobalPetrolBenchmark
     dateLabel,
     current: toNum(currentMatch),
     oneMonthAgo: toNum(oneMonthMatch),
-    threeMonthsAgo: toNum(threeMonthMatch),
-    oneYearAgo: toNum(oneYearMatch),
   };
 }

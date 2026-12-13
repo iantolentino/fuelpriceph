@@ -2,7 +2,6 @@ import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI } from '@google/genai';
 import {
   fetchForecastSignalHeadlines,
   fetchTopicFuelNews,
@@ -158,15 +157,6 @@ async function synthesizeWithGemini(
   query: string,
   baselineCity: CityFuelEntry
 ): Promise<{ parsed: Record<string, unknown>; sources: Array<{ title: string; uri: string }> }> {
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-
   const prompt = `You are a Philippine fuel market analyst. Search the latest Philippine Department of Energy (DOE) pump price monitoring reports and Philippine oil industry news for "${query}" across Luzon, Visayas, or Mindanao. Official DOE baseline for ${baselineCity.city} (${baselineCity.island}, ${baselineCity.prices.lastUpdated}): Diesel ₱${baselineCity.prices.diesel}/L, Unleaded ₱${baselineCity.prices.unleaded}/L, Premium ₱${baselineCity.prices.premium}/L.
 
 Return ONLY a valid JSON object with 5 market drivers:
@@ -194,15 +184,30 @@ Return ONLY a valid JSON object with 5 market drivers:
   }
 }`;
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: prompt,
-    config: {
-      tools: [{ googleSearch: {} }],
-    },
-  });
+  const resp = await fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        tools: [{ google_search: {} }],
+      }),
+    }
+  );
+  if (!resp.ok) {
+    throw new Error(`Gemini ${resp.status}: ${await resp.text()}`);
+  }
+  type GeminiResponse = {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+      groundingMetadata?: { groundingChunks?: Array<{ web?: { uri?: string; title?: string } }> };
+    }>;
+  };
+  const response = (await resp.json()) as GeminiResponse;
+  const text = response.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
 
-  const parsed = extractJsonBlock(response.text ?? '');
+  const parsed = extractJsonBlock(text);
   if (!parsed) {
     throw new Error('Gemini returned unparseable JSON');
   }
@@ -278,7 +283,7 @@ export function createApp() {
       return;
     }
 
-    const matches = searchLuzonCities(snapshot.cities, rawQuery, 'ALL', 'ALL');
+    const matches = searchLuzonCities(snapshot.cities, rawQuery);
     const baselineCity = matches[0] ?? snapshot.cities[0];
     const { topicFeeds, combinedHeadlines } = newsBundle;
 
@@ -291,8 +296,14 @@ export function createApp() {
     const headlines = combinedHeadlines;
     const priceSourceLabel = baselineCity.prices.lastUpdated;
 
-    const groqKey = process.env.GROQ_API_KEY;
-    const geminiKey = process.env.GEMINI_API_KEY;
+    // A key pasted by the visitor (stored only in their browser) wins over the server's env key.
+    // Never logged or stored server-side.
+    const userKey =
+      typeof req.body?.apiKey === 'string' && /^[\w.-]{20,200}$/.test(req.body.apiKey.trim())
+        ? req.body.apiKey.trim()
+        : '';
+    const groqKey = (providerPref === 'groq' && userKey) || process.env.GROQ_API_KEY;
+    const geminiKey = (providerPref === 'gemini' && userKey) || process.env.GEMINI_API_KEY;
 
     let parsed: Record<string, unknown> | null = null;
     let sources: Array<{ title: string; uri: string }> = headlines.map((h) => ({
@@ -304,7 +315,7 @@ export function createApp() {
 
     if (providerPref === 'groq') {
       if (!groqKey) {
-        aiNotice = 'Custom Groq AI is unavailable on this server; showing live DOE & PH fuel news.';
+        aiNotice = 'Add a Groq API key to use Groq. Showing the news-based forecast.';
       } else {
         try {
           parsed = await synthesizeWithGroq(groqKey, rawQuery, headlines, baselineCity);
@@ -315,7 +326,7 @@ export function createApp() {
       }
     } else if (providerPref === 'gemini') {
       if (!geminiKey) {
-        aiNotice = 'Built-in Gemini Search is unavailable; showing live DOE & PH fuel news.';
+        aiNotice = 'Add a Gemini API key to use Gemini. Showing the news-based forecast.';
       } else {
         try {
           const geminiRes = await synthesizeWithGemini(geminiKey, rawQuery, baselineCity);
