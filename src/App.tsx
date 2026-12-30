@@ -9,16 +9,18 @@ import type {
   CityFuelEntry,
   FuelKind,
   LiveFuelResult,
+  NationalBenchmark,
+  PriceAnnouncement,
   ProviderPreference,
   ViewMode,
   WorkspacePage,
 } from './types/fuel';
-import {
-  buildFuelDatePeriods,
-  getTodayManilaIso,
-  resolveDatePeriodByIso,
-} from './utils/datePeriods';
-import { formatPhp } from './utils/fuelCalculations';
+
+interface CityIndex {
+  cities: CityFuelEntry[];
+  announcements: PriceAnnouncement[];
+  nationalBenchmark: NationalBenchmark | null;
+}
 
 const AUTO_REFRESH_MS = 10 * 60 * 1000; // matches the server cache TTL
 
@@ -41,19 +43,17 @@ function writeStorage(key: string, value: string) {
 
 // Prices only come from the live API (DOE reports + news). No built-in price data is shown.
 export default function App() {
-  const [cities, setCities] = useState<CityFuelEntry[] | null>(null);
-  const [latestLabel, setLatestLabel] = useState('');
+  const [index, setIndex] = useState<CityIndex | null>(null);
   const [loadError, setLoadError] = useState(false);
 
   async function loadCities() {
     setLoadError(false);
     try {
-      const res = await fetch('/api/luzon/index?refresh=1');
+      const res = await fetch('/api/luzon/index');
       if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as { cities?: CityFuelEntry[]; doePeriodLabel?: string };
+      const data = (await res.json()) as CityIndex;
       if (!data?.cities?.length) throw new Error('empty');
-      setLatestLabel(data.doePeriodLabel ?? '');
-      setCities(data.cities);
+      setIndex(data);
     } catch {
       setLoadError(true);
     }
@@ -63,12 +63,12 @@ export default function App() {
     void loadCities();
   }, []);
 
-  if (!cities) {
+  if (!index) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-slate-950 text-slate-300 px-4 text-center">
         {loadError ? (
           <>
-            <p>Couldn't load the latest DOE fuel prices right now.</p>
+            <p>Couldn't load DOE prices.</p>
             <button
               onClick={() => void loadCities()}
               className="rounded-lg bg-amber-400 px-4 py-2 font-semibold text-slate-950"
@@ -77,22 +77,17 @@ export default function App() {
             </button>
           </>
         ) : (
-          <p className="animate-pulse">Loading latest DOE pump prices and fuel news…</p>
+          <p className="animate-pulse">Loading prices…</p>
         )}
       </div>
     );
   }
 
-  return <Dashboard initialCities={cities} initialLatestLabel={latestLabel} />;
+  return <Dashboard initialIndex={index} />;
 }
 
-function Dashboard({
-  initialCities,
-  initialLatestLabel,
-}: {
-  initialCities: CityFuelEntry[];
-  initialLatestLabel: string;
-}) {
+function Dashboard({ initialIndex }: { initialIndex: CityIndex }) {
+  const initialCities = initialIndex.cities;
   // The visitor's saved city, else Angeles.
   const DEFAULT_CITY =
     initialCities.find((c) => c.id === readStorage('fuelpriceph:city')) ??
@@ -106,10 +101,9 @@ function Dashboard({
       return 'detailed';
     }
   });
-  const [selectedDateIso, setSelectedDateIso] = useState<string>(() => getTodayManilaIso());
   const [activePage, setActivePage] = useState<WorkspacePage>('forecast');
-  const [phCities, setPhCities] = useState<CityFuelEntry[]>(initialCities);
-  const [latestLabel, setLatestLabel] = useState(initialLatestLabel);
+  const [index, setIndex] = useState<CityIndex>(initialIndex);
+  const phCities = index.cities;
   const [apiKeys, setApiKeys] = useState(() => ({
     gemini: readStorage('fuelpriceph:key:gemini'),
     groq: readStorage('fuelpriceph:key:groq'),
@@ -135,11 +129,8 @@ function Dashboard({
     try {
       const res = await fetch(`/api/luzon/index${forceRefresh ? '?refresh=1' : ''}`);
       if (!res.ok) return;
-      const data = (await res.json()) as { cities?: CityFuelEntry[]; doePeriodLabel?: string };
-      if (data?.cities && data.cities.length > 0) {
-        setPhCities(data.cities);
-        if (data.doePeriodLabel) setLatestLabel(data.doePeriodLabel);
-      }
+      const data = (await res.json()) as CityIndex;
+      if (data?.cities?.length) setIndex(data);
     } catch {
       // Keep existing city dataset on transient network hiccup
     }
@@ -158,8 +149,7 @@ function Dashboard({
         // Ignore transient startup check errors
       });
 
-    // Clear server cache on browser reload so users always receive updated pump prices & news
-    void fetchLivePrices(DEFAULT_CITY.city, true);
+    void fetchLivePrices(DEFAULT_CITY.city, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -173,73 +163,15 @@ function Dashboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCity.id, provider, apiKeys]);
 
-  const activePrices = useMemo(() => {
-    if (liveResult) {
-      return {
-        diesel: liveResult.prices.diesel,
-        unleaded: liveResult.prices.unleaded,
-        premium: liveResult.prices.premium,
-      };
-    }
-    return {
-      diesel: selectedCity.prices.diesel,
-      unleaded: selectedCity.prices.unleaded,
-      premium: selectedCity.prices.premium,
-    };
-  }, [liveResult, selectedCity]);
-
-  const activeDeltas = useMemo(() => {
-    if (liveResult) {
-      return liveResult.forecast.estimatedDeltaPhp;
-    }
-    return selectedCity.forecast.estimatedDeltaPhp;
-  }, [liveResult, selectedCity]);
-
-  const activeLocationLabel = liveResult
-    ? `${liveResult.resolvedLocation} · ${liveResult.regionLabel}`
-    : `${selectedCity.city}, ${selectedCity.province} · ${selectedCity.regionName}`;
-
-  const fuelStripItems = useMemo(() => {
-    const trend = selectedCity.prices.weeklyTrend;
-    return [
-      {
-        kind: 'diesel' as const,
-        label: 'Diesel',
-        price: activePrices.diesel,
-        rangeText:
-          liveResult?.prices.dieselRange ??
-          `${formatPhp(selectedCity.prices.dieselRange[0])}–${formatPhp(selectedCity.prices.dieselRange[1])}`,
-        delta: activeDeltas.diesel,
-        trendValues: liveResult
-          ? [...trend.slice(0, 3).map((t) => t.diesel), activePrices.diesel]
-          : trend.map((t) => t.diesel),
-      },
-      {
-        kind: 'unleaded' as const,
-        label: 'Unleaded',
-        price: activePrices.unleaded,
-        rangeText:
-          liveResult?.prices.unleadedRange ??
-          `${formatPhp(selectedCity.prices.unleadedRange[0])}–${formatPhp(selectedCity.prices.unleadedRange[1])}`,
-        delta: activeDeltas.unleaded,
-        trendValues: liveResult
-          ? [...trend.slice(0, 3).map((t) => t.unleaded), activePrices.unleaded]
-          : trend.map((t) => t.unleaded),
-      },
-      {
-        kind: 'premium' as const,
-        label: 'Premium',
-        price: activePrices.premium,
-        rangeText:
-          liveResult?.prices.premiumRange ??
-          `${formatPhp(selectedCity.prices.premiumRange[0])}–${formatPhp(selectedCity.prices.premiumRange[1])}`,
-        delta: activeDeltas.premium,
-        trendValues: liveResult
-          ? [...trend.slice(0, 3).map((t) => t.premium), activePrices.premium]
-          : trend.map((t) => t.premium),
-      },
-    ];
-  }, [activePrices, activeDeltas, liveResult, selectedCity]);
+  // Pump prices always come from the city's DOE report, never from the news or an AI.
+  const activePrices = selectedCity.prices;
+  const forecast = liveResult?.forecast ?? selectedCity.forecast;
+  const known = forecast.deltaKnown;
+  const nextWeekDeltas = {
+    diesel: known?.diesel ? forecast.estimatedDeltaPhp.diesel : 0,
+    unleaded: known?.unleaded ? forecast.estimatedDeltaPhp.unleaded : 0,
+    premium: known?.premium ? forecast.estimatedDeltaPhp.premium : 0,
+  };
 
   async function fetchLivePrices(queryToFetch: string, forceRefresh = false) {
     const trimmed = queryToFetch.trim();
@@ -258,7 +190,6 @@ function Dashboard({
         body: JSON.stringify({
           query: trimmed,
           provider,
-          refresh: forceRefresh,
           apiKey: provider === 'gemini' || provider === 'groq' ? apiKeys[provider] || undefined : undefined,
         }),
       });
@@ -274,7 +205,7 @@ function Dashboard({
         setLiveNotice(data.aiNotice);
       }
       if (forceRefresh) {
-        void refreshCityIndex(false);
+        void refreshCityIndex(true);
       }
     } catch {
       setLiveNotice('Network error while connecting to live fuel search.');
@@ -299,22 +230,16 @@ function Dashboard({
     }
   }
 
-  const sourceBadge = liveResult?.priceSourceLabel || selectedCity.prices.lastUpdated;
-
-  const datePeriods = useMemo(
-    () =>
-      buildFuelDatePeriods({
-        todayIso: getTodayManilaIso(),
-        currentPrices: activePrices,
-        currentDeltas: activeDeltas,
-        sourceLabel: sourceBadge,
-      }),
-    [activePrices, activeDeltas, sourceBadge]
-  );
-
-  const activeDatePeriod = useMemo(
-    () => resolveDatePeriodByIso(datePeriods, selectedDateIso),
-    [datePeriods, selectedDateIso]
+  const priceStrip = (
+    <FuelPriceStrip
+      city={selectedCity}
+      announcements={index.announcements}
+      nearby={phCities.filter((c) => c.province === selectedCity.province && c.id !== selectedCity.id)}
+      onSelectCity={handleSelectCity}
+      benchmark={index.nationalBenchmark}
+      selectedFuel={selectedFuel}
+      onSelectFuel={setSelectedFuel}
+    />
   );
 
   return (
@@ -327,53 +252,17 @@ function Dashboard({
       />
 
       {viewMode === 'lite' ? (
-        <main className="flex-1 min-h-0 max-w-[1440px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-4 flex flex-col justify-center">
-          <LiteFuelView
-            cities={phCities}
-            selectedCity={selectedCity}
-            onSelectCity={handleSelectCity}
-            periods={datePeriods}
-            activePeriod={activeDatePeriod}
-            selectedDateIso={selectedDateIso}
-            onChangeDateIso={setSelectedDateIso}
-            onSelectPeriod={(period) => setSelectedDateIso(period.anchorDateIso)}
-            selectedFuel={selectedFuel}
-            onSelectFuel={setSelectedFuel}
-            isLoading={isFetchingLive}
-            locationHeading={liveResult ? liveResult.resolvedLocation : selectedCity.city}
-            onRefreshLive={() =>
-              void fetchLivePrices(
-                liveResult ? liveResult.query : `${selectedCity.city}, ${selectedCity.province}`,
-                true
-              )
-            }
-            liveRangeOverrides={
-              liveResult
-                ? {
-                    dieselRange: liveResult.prices.dieselRange,
-                    unleadedRange: liveResult.prices.unleadedRange,
-                    premiumRange: liveResult.prices.premiumRange,
-                  }
-                : undefined
-            }
-          />
+        <main className="flex-1 min-h-0 max-w-[1440px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-4">
+          <LiteFuelView cities={phCities} selectedCity={selectedCity} onSelectCity={handleSelectCity}>
+            {priceStrip}
+          </LiteFuelView>
         </main>
       ) : (
         <main className="flex-1 min-h-0 max-w-[1440px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-3 flex flex-col lg:flex-row gap-3.5 lg:gap-4 lg:overflow-hidden">
 
         {/* Center Workspace: Three-Part Pump Breakdown FIRST on Mobile, Tablet & Desktop */}
         <div className="order-1 lg:order-2 flex-1 min-w-0 min-h-0 flex flex-col gap-3.5 lg:gap-4 lg:overflow-hidden">
-          <FuelPriceStrip
-            items={fuelStripItems}
-            selectedFuel={selectedFuel}
-            onSelectFuel={(kind) => {
-              setSelectedFuel(kind);
-            }}
-            isLoading={isFetchingLive}
-            locationHeading={liveResult ? liveResult.resolvedLocation : selectedCity.city}
-            sourceBadge={sourceBadge}
-            latestLabel={latestLabel}
-          />
+          {priceStrip}
 
           {/* Compact Mobile & Tablet Workspace Switcher right below the 3-Part Pump Breakdown */}
           <div
@@ -383,7 +272,7 @@ function Dashboard({
           >
             {(
               [
-                { id: 'forecast', label: 'Forecast' },
+                { id: 'forecast', label: 'News' },
                 { id: 'calculator', label: 'Fuel Budget' },
               ] as const
             ).map((tab) => {
@@ -410,53 +299,22 @@ function Dashboard({
           <div className="lg:flex-1 lg:min-h-0">
             {activePage === 'forecast' && (
               <ForecastPanel
-                locationLabel={activeLocationLabel}
-                direction={
-                  liveResult ? liveResult.forecast.direction : selectedCity.forecast.direction
-                }
-                confidence={
-                  liveResult ? liveResult.forecast.confidence : selectedCity.forecast.confidence
-                }
-                confidencePercent={
-                  liveResult
-                    ? liveResult.forecast.confidencePercent
-                    : selectedCity.forecast.confidencePercent
-                }
-                effectiveWindow={
-                  liveResult
-                    ? liveResult.forecast.effectiveWindow
-                    : selectedCity.forecast.effectiveWindow
-                }
-                summary={
-                  liveResult ? liveResult.forecast.summary : selectedCity.forecast.summary
-                }
-                estimatedDeltaPhp={activeDeltas}
-                deltaKnown={
-                  liveResult ? liveResult.forecast.deltaKnown : selectedCity.forecast.deltaKnown
-                }
-                deltaSources={
-                  liveResult ? liveResult.forecast.deltaSources : selectedCity.forecast.deltaSources
-                }
-                drivers={
-                  liveResult ? liveResult.forecast.drivers : selectedCity.forecast.drivers
-                }
+                forecast={forecast}
+                isAi={Boolean(liveResult && liveResult.providerUsed !== 'rss-live')}
                 headlines={
-                  liveResult?.headlines && liveResult.headlines.length > 0
+                  liveResult?.headlines?.length
                     ? liveResult.headlines
                     : selectedCity.forecast.newsHeadlines
                 }
                 topicFeeds={liveResult?.topicFeeds ?? []}
-                liveSources={liveResult?.sources ?? []}
-                sourceMode={liveResult ? 'live-web' : 'reference'}
                 isLoading={isFetchingLive}
               />
             )}
 
             {activePage === 'calculator' && (
               <CommuterCalculator
-                locationLabel={activeLocationLabel}
                 prices={activePrices}
-                deltas={activeDeltas}
+                deltas={nextWeekDeltas}
                 selectedFuel={selectedFuel}
                 onSelectFuel={setSelectedFuel}
               />
@@ -488,13 +346,6 @@ function Dashboard({
       </main>
       )}
 
-      <footer className="py-2.5 lg:py-0 lg:h-10 shrink-0 border-t border-slate-800 bg-slate-900">
-        <div className="max-w-[1440px] mx-auto h-full px-3 sm:px-5 lg:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-4 text-xs text-slate-400">
-          <div className="truncate max-w-full">
-            Source: DOE weekly pump price reports
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }

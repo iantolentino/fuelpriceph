@@ -1,217 +1,195 @@
 import React from 'react';
-import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
-import type { FuelKind, PriceDirection } from '../types/fuel';
+import { ArrowDownRight, ArrowUpRight, ExternalLink } from 'lucide-react';
+import type { CityFuelEntry, FuelKind, NationalBenchmark, PriceAnnouncement } from '../types/fuel';
+import { changeSinceReport } from '../utils/doeAnnouncement';
 import { formatPhp } from '../utils/fuelCalculations';
 
-interface FuelCardItem {
-  kind: FuelKind;
-  label: string;
-  price: number;
-  rangeText: string;
-  delta: number;
-  trendValues: number[];
-}
-
 interface FuelPriceStripProps {
-  items: FuelCardItem[];
+  city: CityFuelEntry;
+  announcements: PriceAnnouncement[];
+  /** Other cities in the same province. */
+  nearby: CityFuelEntry[];
+  onSelectCity: (city: CityFuelEntry) => void;
+  benchmark: NationalBenchmark | null;
   selectedFuel: FuelKind;
   onSelectFuel: (kind: FuelKind) => void;
-  isLoading: boolean;
-  locationHeading: string;
-  sourceBadge?: string;
-  latestLabel?: string;
-  isHistoricalDate?: boolean;
 }
 
-function getDeltaDirection(delta: number): PriceDirection {
-  if (delta >= 0.15) return 'up';
-  if (delta <= -0.15) return 'down';
-  return 'hold';
-}
-
-const FUEL_THEMES: Record<
-  FuelKind,
+const FUELS: Array<{ kind: FuelKind; label: string; surface: string; selected: string; idle: string; text: string }> = [
   {
-    surface: string;
-    selectedBorder: string;
-    idleBorder: string;
-    gradeLabel: string;
-  }
-> = {
-  diesel: {
+    kind: 'diesel',
+    label: 'Diesel',
     surface: 'bg-amber-950/30',
-    selectedBorder: 'border-amber-400 ring-1 ring-amber-400',
-    idleBorder: 'border-amber-500/30 hover:border-amber-400/75',
-    gradeLabel: 'text-amber-300',
+    selected: 'border-amber-400 ring-1 ring-amber-400',
+    idle: 'border-amber-500/30 hover:border-amber-400/75',
+    text: 'text-amber-300',
   },
-  unleaded: {
+  {
+    kind: 'unleaded',
+    label: 'Unleaded 91',
     surface: 'bg-emerald-950/30',
-    selectedBorder: 'border-emerald-400 ring-1 ring-emerald-400',
-    idleBorder: 'border-emerald-500/30 hover:border-emerald-400/75',
-    gradeLabel: 'text-emerald-300',
+    selected: 'border-emerald-400 ring-1 ring-emerald-400',
+    idle: 'border-emerald-500/30 hover:border-emerald-400/75',
+    text: 'text-emerald-300',
   },
-  premium: {
+  {
+    kind: 'premium',
+    label: 'Premium 95',
     surface: 'bg-sky-950/30',
-    selectedBorder: 'border-sky-400 ring-1 ring-sky-400',
-    idleBorder: 'border-sky-500/30 hover:border-sky-400/75',
-    gradeLabel: 'text-sky-300',
+    selected: 'border-sky-400 ring-1 ring-sky-400',
+    idle: 'border-sky-500/30 hover:border-sky-400/75',
+    text: 'text-sky-300',
   },
-};
+];
 
-const MiniSparkline: React.FC<{ values: number[]; direction: PriceDirection }> = ({
-  values,
-  direction,
-}) => {
-  if (values.length < 2) return null;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const width = 76;
-  const height = 24;
-  const pad = 2;
+function shortDate(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
 
-  const points = values
-    .map((val, idx) => {
-      const x = pad + (idx / (values.length - 1)) * (width - pad * 2);
-      const y = height - pad - ((val - min) / span) * (height - pad * 2);
-      return `${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(' ');
-
-  const strokeColor =
-    direction === 'up' ? '#F87171' : direction === 'down' ? '#34D399' : '#FBBF24';
-
-  return (
-    <svg
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <polyline
-        fill="none"
-        stroke={strokeColor}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        points={points}
-      />
-    </svg>
-  );
-};
+const SourceLink: React.FC<{ href: string; children: React.ReactNode }> = ({ href, children }) => (
+  <a
+    href={href}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="inline-flex items-center gap-1 py-1 text-sky-300 hover:underline underline-offset-2"
+  >
+    {children}
+    <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+  </a>
+);
 
 export const FuelPriceStrip: React.FC<FuelPriceStripProps> = ({
-  items,
+  city,
+  announcements,
+  nearby,
+  onSelectCity,
+  benchmark,
   selectedFuel,
   onSelectFuel,
-  isLoading,
-  locationHeading,
-  sourceBadge,
-  latestLabel,
-  isHistoricalDate = false,
 }) => {
+  const { prices } = city;
+  // Once DOE's report covers the week of the change, the price already includes it.
+  const change = changeSinceReport(announcements, prices.weekEndIso);
+
   return (
     <section aria-labelledby="pump-prices-heading" className="shrink-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2.5">
-        <div className="flex flex-wrap items-baseline gap-2">
-          <h1
-            id="pump-prices-heading"
-            className="font-display text-base sm:text-lg font-bold text-white"
-          >
-            Fuel prices in <span className="text-sky-300">{locationHeading}</span>
-          </h1>
-          {sourceBadge && (() => {
-            // DOE doesn't list every city every week; flag when this city's newest report is older.
-            const stale = Boolean(latestLabel) && sourceBadge !== latestLabel;
-            return (
-              <span
-                title={stale ? `DOE's newest report (${latestLabel}) has no data for this city yet` : undefined}
-                className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${
-                  stale
-                    ? 'text-amber-300 bg-amber-950/60 border-amber-500/35'
-                    : 'text-emerald-300 bg-emerald-950/60 border-emerald-500/35'
-                }`}
-              >
-                {sourceBadge}
-                {stale && ' · newest DOE report for this city'}
-              </span>
-            );
-          })()}
-        </div>
+      <div className="flex flex-wrap items-baseline gap-x-2 mb-2">
+        <h1 id="pump-prices-heading" className="font-display text-base sm:text-lg font-bold text-white">
+          {city.city}
+        </h1>
+        <span className="text-xs text-slate-400">₱ per liter</span>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
-        {items.map((item) => {
-          const dir = getDeltaDirection(item.delta);
-          const isSelected = selectedFuel === item.kind;
-          const theme = FUEL_THEMES[item.kind];
-          const deltaLabel = isHistoricalDate
-            ? dir === 'up'
-              ? 'went up'
-              : dir === 'down'
-                ? 'went down'
-                : 'no change'
-            : dir === 'up'
-              ? 'likely up next week'
-              : dir === 'down'
-                ? 'likely down next week'
-                : 'no change expected';
-
-          const deltaColor =
-            dir === 'up'
-              ? 'text-red-400'
-              : dir === 'down'
-                ? 'text-emerald-400'
-                : 'text-amber-400';
-
+        {FUELS.map(({ kind, label, surface, selected, idle, text }) => {
+          const [min, max] = prices[`${kind}Range`];
+          const range = min === max ? formatPhp(min) : `${formatPhp(min)}–${max.toFixed(2)}`;
+          const reported = prices.commonReported[kind];
+          const delta = change ? (kind === 'diesel' ? change.diesel : change.gasoline) : 0;
+          const Arrow = delta > 0 ? ArrowUpRight : ArrowDownRight;
           return (
             <button
-              key={item.kind}
+              key={kind}
               type="button"
-              onClick={() => onSelectFuel(item.kind)}
-              aria-pressed={isSelected}
-              className={`text-left rounded-xl px-3.5 py-3 sm:py-2.5 border transition-colors cursor-pointer ${
-                theme.surface
-              } ${isSelected ? theme.selectedBorder : theme.idleBorder}`}
+              onClick={() => onSelectFuel(kind)}
+              aria-pressed={selectedFuel === kind}
+              className={`text-left rounded-xl px-3.5 py-3 border transition-colors cursor-pointer ${surface} ${
+                selectedFuel === kind ? selected : idle
+              }`}
             >
-              <div className="flex items-start justify-between gap-2 mb-1">
-                <div>
-                  <h2 className={`font-display text-base font-bold leading-tight ${theme.gradeLabel}`}>
-                    {item.label}
-                  </h2>
-                </div>
-                <MiniSparkline values={item.trendValues} direction={dir} />
-              </div>
-
-              {isLoading ? (
-                <div className="h-7 w-28 bg-slate-800 rounded animate-pulse mb-1" />
-              ) : (
-                <div className="flex items-baseline gap-1 mb-0.5">
-                  <span className="font-mono tabular-nums text-2xl font-bold tracking-tight text-white">
-                    {formatPhp(item.price)}
-                  </span>
-                  <span className="text-xs font-medium text-slate-400">/ L</span>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs mb-2">
-                <span className={`inline-flex items-center gap-0.5 font-mono tabular-nums font-semibold ${deltaColor}`}>
-                  {dir === 'up' && <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />}
-                  {dir === 'down' && <ArrowDownRight className="w-3.5 h-3.5" aria-hidden="true" />}
-                  {dir === 'hold' && <Minus className="w-3.5 h-3.5" aria-hidden="true" />}
-                  {formatPhp(item.delta, true)}/L
+              <span className={`block font-display text-sm font-bold ${text}`}>{label}</span>
+              <span
+                className={`block font-mono tabular-nums font-bold tracking-tight text-white leading-9 ${
+                  reported ? 'text-2xl' : 'text-xl'
+                }`}
+              >
+                {reported ? formatPhp(prices[kind]) : range}
+              </span>
+              <span className="block text-xs text-slate-400">
+                {min === max ? (
+                  'Only price listed'
+                ) : reported ? (
+                  <>
+                    Range <span className="font-mono tabular-nums">{range}</span>
+                  </>
+                ) : (
+                  'Lowest to highest station'
+                )}
+              </span>
+              {change && delta !== 0 && (
+                <span
+                  className={`mt-1.5 flex items-center gap-0.5 text-xs font-semibold ${
+                    delta > 0 ? 'text-red-300' : 'text-emerald-300'
+                  }`}
+                >
+                  <Arrow className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="font-mono tabular-nums">{formatPhp(delta, true)}</span>
+                  <span className="font-medium">{change.announcements.length > 1 ? 'since' : 'from'} {shortDate(change.fromIso)}</span>
                 </span>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className={`font-medium ${deltaColor}`}>{deltaLabel}</span>
-              </div>
-
-              <div className="pt-1.5 border-t border-white/10 flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                <span className="whitespace-nowrap shrink-0">Stations: <span className="font-mono tabular-nums">{item.rangeText}</span></span>
-              </div>
+              )}
             </button>
           );
         })}
+      </div>
+
+      {nearby.length > 0 && (
+        <ul aria-label={`Other cities in ${city.province}`} className="mt-2.5 space-y-1.5">
+          {nearby.map((other) => (
+            <li key={other.id}>
+              <button
+                type="button"
+                onClick={() => onSelectCity(other)}
+                className="w-full min-h-[44px] flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 px-3.5 py-2 text-left text-xs bg-slate-900 border border-slate-800 hover:border-slate-600 rounded-xl cursor-pointer"
+              >
+                <span>
+                  <span className="text-sm font-semibold text-white">{other.city}</span>{' '}
+                  <span className="text-slate-400">{other.prices.lastUpdated}</span>
+                </span>
+                <span className="flex flex-wrap gap-x-4">
+                  {FUELS.map(({ kind, label, text }) => {
+                    const [low, high] = other.prices[`${kind}Range`];
+                    return (
+                      <span key={kind}>
+                        <span className={text}>{label.split(' ')[0]}</span>{' '}
+                        <span className="font-mono tabular-nums font-semibold text-white">
+                          {other.prices.commonReported[kind]
+                            ? formatPhp(other.prices[kind])
+                            : `${formatPhp(low)}–${high.toFixed(2)}`}
+                        </span>
+                      </span>
+                    );
+                  })}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 text-xs text-slate-400">
+        <span>
+          Prices: <SourceLink href={prices.sourceUrl}>{prices.lastUpdated}</SourceLink>
+        </span>
+        {change && (
+          <span>
+            Change:{' '}
+            {change.announcements.map((a) => (
+              <span key={a.url} className="mr-2">
+                <SourceLink href={a.url}>DOE, {shortDate(a.startIso)}</SourceLink>
+              </span>
+            ))}
+          </span>
+        )}
+        {benchmark?.gasoline && benchmark.diesel && (
+          <span>
+            National: gas {formatPhp(benchmark.gasoline)}, diesel {formatPhp(benchmark.diesel)}{' '}
+            <SourceLink href="https://www.globalpetrolprices.com/Philippines/">GlobalPetrolPrices</SourceLink>
+          </span>
+        )}
       </div>
     </section>
   );

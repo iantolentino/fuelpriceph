@@ -8,11 +8,11 @@ import {
 } from '../utils/fuelCalculations';
 
 interface CommuterCalculatorProps {
-  locationLabel: string;
   prices: {
     diesel: number;
     unleaded: number;
     premium: number;
+    commonReported: Record<FuelKind, boolean>;
   };
   deltas: {
     diesel: number;
@@ -36,7 +36,6 @@ const FUEL_TABS: Array<{ id: FuelKind; label: string }> = [
 ];
 
 export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
-  locationLabel,
   prices,
   deltas,
   selectedFuel,
@@ -60,6 +59,8 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
 
   const currentPrice = prices[selectedFuel];
   const currentDelta = deltas[selectedFuel];
+  // Only show next-week amounts when a news report states one.
+  const hasOutlook = currentDelta !== 0;
 
   const impact = calculateVehicleImpact({
     mode,
@@ -91,9 +92,8 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
             id="commuter-calc-heading"
             className="font-display text-lg sm:text-xl font-bold text-white"
           >
-            How much will I spend on fuel?
+            Fuel budget
           </h2>
-          <div className="text-xs text-slate-400 mt-0.5">Using prices in {locationLabel}</div>
         </div>
 
         <div
@@ -151,6 +151,10 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
               })}
             </div>
           </div>
+
+          {!prices.commonReported[selectedFuel] && (
+            <p className="text-xs text-slate-400">Uses the middle of the station range.</p>
+          )}
 
           {mode === 'commuter' ? (
             <div className="grid grid-cols-2 gap-3">
@@ -262,9 +266,11 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
               <div className="font-mono tabular-nums text-xl font-bold text-white mt-1">
                 {formatPhp(impact.fullTankCost)}
               </div>
-              <div className="text-xs text-slate-400 mt-0.5 font-mono tabular-nums">
-                Next week: {formatPhp(impact.projectedFullTankCost)}
-              </div>
+              {hasOutlook && (
+                <div className="text-xs text-slate-400 mt-0.5 font-mono tabular-nums">
+                  Next week: {formatPhp(impact.projectedFullTankCost)}
+                </div>
+              )}
             </div>
 
             <div className="bg-slate-950/75 rounded-lg p-3.5 border border-slate-800">
@@ -272,9 +278,11 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
               <div className="font-mono tabular-nums text-xl font-bold text-white mt-1">
                 {formatPhp(impact.weeklySpend)}
               </div>
-              <div className={`text-xs font-mono tabular-nums font-semibold mt-0.5 ${deltaColor}`}>
-                {formatPhp(impact.weeklyDelta, true)} next week
-              </div>
+              {hasOutlook && (
+                <div className={`text-xs font-mono tabular-nums font-semibold mt-0.5 ${deltaColor}`}>
+                  {formatPhp(impact.weeklyDelta, true)} next week
+                </div>
+              )}
             </div>
 
             <div className="bg-slate-950/75 rounded-lg p-3.5 border border-slate-800">
@@ -290,10 +298,11 @@ export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
             </div>
           </div>
 
-          <div className="p-3.5 rounded-lg bg-sky-950/45 border border-sky-500/35">
-            <div className="text-xs font-semibold text-sky-200">Tip</div>
-            <p className="text-xs sm:text-sm text-sky-100 mt-0.5">{impact.recommendation}</p>
-          </div>
+          {hasOutlook && (
+            <p className="p-3 rounded-lg bg-sky-950/45 border border-sky-500/35 text-xs sm:text-sm text-sky-100">
+              {impact.recommendation}
+            </p>
+          )}
         </div>
       </div>
     </section>

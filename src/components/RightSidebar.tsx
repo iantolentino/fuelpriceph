@@ -83,7 +83,7 @@ export const RightSidebar: React.FC<RightSidebarProps> = ({
 
       <div className="pt-3 border-t border-slate-800 space-y-2">
         <label htmlFor="forecast-engine-select" className="block text-xs font-semibold text-slate-300">
-          Forecast by
+          Next-week outlook by
         </label>
         <select
           id="forecast-engine-select"

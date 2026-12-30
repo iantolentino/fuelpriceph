@@ -40,7 +40,7 @@ export const Header: React.FC<HeaderProps> = ({
                 activePage === 'forecast' ? 'text-amber-300 underline' : ''
               }`}
             >
-              Forecast
+              News
             </button>
             <button
               type="button"

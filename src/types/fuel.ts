@@ -31,13 +31,32 @@ export interface FuelPriceSnapshot {
   dieselRange: [number, number];
   unleadedRange: [number, number];
   premiumRange: [number, number];
+  /** False when DOE printed only a station range, so the price is the middle of that range. */
+  commonReported: { diesel: boolean; unleaded: boolean; premium: boolean };
+  /** DOE report week, e.g. "DOE Dec 22–28, 2026". */
   lastUpdated: string;
-  weeklyTrend: Array<{
-    weekLabel: string;
-    diesel: number;
-    unleaded: number;
-    premium: number;
-  }>;
+  /** Last day of the report week (YYYY-MM-DD). */
+  weekEndIso: string;
+  /** The DOE PDF these prices were read from. */
+  sourceUrl: string;
+}
+
+/** GlobalPetrolPrices national figures, shown as a cross-check of the DOE prices. */
+export interface NationalBenchmark {
+  dateLabel: string;
+  gasoline: number | null;
+  diesel: number | null;
+}
+
+/** The exact weekly change published by DOE, in pesos per liter. */
+export interface PriceAnnouncement {
+  gasoline: number;
+  diesel: number;
+  kerosene: number | null;
+  /** The Tuesday the change takes effect (YYYY-MM-DD). */
+  startIso: string;
+  title: string;
+  url: string;
 }
 
 export interface ForecastDriver {

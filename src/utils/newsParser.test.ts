@@ -115,3 +115,11 @@ test('summarizeHeadlinesDirection computes aggregate forecast direction and 1-10
   assert.ok(rollbackStrong.confidencePercent > mixedHold.confidencePercent);
   assert.match(rollbackStrong.drivers[1].detail, /-₱1\.50\/L/);
 });
+
+test('summarizeHeadlinesDirection ignores recaps of this Tuesday\'s change', () => {
+  const wednesday = new Date('2026-12-30T05:00:00Z');
+  const recap = { title: 'Fuel price hike today', source: 'A', url: 'https://a', publishedAt: 'Dec 29, 2026', signal: 'up' as const };
+  const fresh = { title: 'Fuel rollback next week', source: 'B', url: 'https://b', publishedAt: 'Jan 1, 2027', signal: 'down' as const };
+  assert.equal(summarizeHeadlinesDirection([recap], wednesday).direction, 'hold');
+  assert.equal(summarizeHeadlinesDirection([recap, fresh], new Date('2027-01-02T05:00:00Z')).direction, 'down');
+});

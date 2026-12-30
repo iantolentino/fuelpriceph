@@ -8,18 +8,21 @@ Live site: https://fuelpriceph.vercel.app
 
 ## Features
 
-- **City pump prices** for Diesel, Unleaded and Premium, parsed from the Department of Energy (DOE) weekly price monitoring PDFs for Luzon, Visayas and Mindanao.
-- **Next week's outlook** built only from news published since the last Tuesday price change. Every expected amount links to the article it came from. If no article states an amount, the app shows "Not reported" instead of guessing.
+- **City pump prices** for Diesel, Unleaded 91 and Premium 95, read from the Department of Energy (DOE) weekly price monitoring PDFs. Where DOE prints no common price, the app shows the station range instead.
+- **This week's change**, the exact amount from DOE's own press release, with a link.
+- **Next Tuesday**, from news published since Thursday. No amount is shown unless an article states one.
 - **Latest fuel news** grouped by price changes, diesel, gasoline and DOE announcements.
 - **Fuel budget calculator** for motorcycles, cars and commuters: full-tank cost, weekly spend and the effect of next week's change.
-- **Simple and Detailed views**, city search, and a city list per island group.
+- **Simple and Detailed views** and a city list per island group.
 
 ## Data sources
 
 | Data | Source |
 | --- | --- |
 | City pump prices | DOE weekly price monitoring reports (doe.gov.ph) |
-| Price outlook and news | Google News RSS (Inquirer, Philstar, GMA, ABS-CBN, PNA and others) |
+| Weekly change | DOE press releases (doe.gov.ph) |
+| National cross-check | GlobalPetrolPrices |
+| Next-week outlook and news | Google News RSS (Inquirer, Philstar, GMA, ABS-CBN, PNA and others) |
 | Optional AI summary | Gemini or Groq, only when an API key is set |
 
 No mock prices are used. If DOE's newest report leaves a city out, the app uses the most recent earlier DOE report that includes it and labels the week. Data is cached for 10 minutes.

@@ -247,6 +247,10 @@ export function createApp() {
     try {
       const forceRefresh = req.query?.refresh === '1' || req.query?.refresh === 'true';
       const snapshot = await getLiveDoeLuzonSnapshot(forceRefresh);
+      // Vercel's CDN answers repeat visits and keeps the site up when DOE is slow.
+      if (!forceRefresh && snapshot.cities.length > 0) {
+        res.set('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=86400');
+      }
       res.json(snapshot);
     } catch {
       res.status(500).json({ error: 'Unable to load live DOE Philippine fuel index.' });
@@ -343,7 +347,7 @@ export function createApp() {
 
     const rssSummary =
       signalPool.length > 0
-        ? summarizeHeadlinesDirection(signalPool)
+        ? summarizeHeadlinesDirection(signalPool, new Date())
         : {
             direction: 'hold' as const,
             confidence: 'low' as const,
@@ -356,7 +360,6 @@ export function createApp() {
           };
 
     if (parsed) {
-      const rawPrices = (parsed.prices ?? {}) as Record<string, unknown>;
       const rawForecast = (parsed.forecast ?? {}) as Record<string, unknown>;
       const rawDeltas = (rawForecast.estimatedDeltaPhp ?? {}) as Record<string, unknown>;
       const deltas = {
@@ -400,21 +403,13 @@ export function createApp() {
         priceSourceLabel,
         aiNotice,
         prices: {
-          diesel: toFiniteNumber(rawPrices.diesel, baselineCity.prices.diesel),
-          unleaded: toFiniteNumber(rawPrices.unleaded, baselineCity.prices.unleaded),
-          premium: toFiniteNumber(rawPrices.premium, baselineCity.prices.premium),
-          dieselRange:
-            typeof rawPrices.dieselRange === 'string'
-              ? rawPrices.dieselRange
-              : `₱${baselineCity.prices.dieselRange[0].toFixed(2)}–₱${baselineCity.prices.dieselRange[1].toFixed(2)}`,
-          unleadedRange:
-            typeof rawPrices.unleadedRange === 'string'
-              ? rawPrices.unleadedRange
-              : `₱${baselineCity.prices.unleadedRange[0].toFixed(2)}–₱${baselineCity.prices.unleadedRange[1].toFixed(2)}`,
-          premiumRange:
-            typeof rawPrices.premiumRange === 'string'
-              ? rawPrices.premiumRange
-              : `₱${baselineCity.prices.premiumRange[0].toFixed(2)}–₱${baselineCity.prices.premiumRange[1].toFixed(2)}`,
+          // AI never sets pump prices: these always come from the DOE report.
+          diesel: baselineCity.prices.diesel,
+          unleaded: baselineCity.prices.unleaded,
+          premium: baselineCity.prices.premium,
+          dieselRange: `₱${baselineCity.prices.dieselRange[0].toFixed(2)}–₱${baselineCity.prices.dieselRange[1].toFixed(2)}`,
+          unleadedRange: `₱${baselineCity.prices.unleadedRange[0].toFixed(2)}–₱${baselineCity.prices.unleadedRange[1].toFixed(2)}`,
+          premiumRange: `₱${baselineCity.prices.premiumRange[0].toFixed(2)}–₱${baselineCity.prices.premiumRange[1].toFixed(2)}`,
         },
         nationalBenchmark: snapshot.nationalBenchmark ?? undefined,
         forecast: {

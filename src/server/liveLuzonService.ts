@@ -1,18 +1,23 @@
 import { PH_CITY_FUEL_DATA } from '../data/luzonFuelData.js';
+import { SCANNED_READINGS } from '../data/scannedReadings.js';
 import type {
   CityFuelEntry,
   NewsHeadline,
   NewsTopicGroup,
+  PriceAnnouncement,
 } from '../types/fuel.js';
+import { discoverFuelReleaseLinks, parseDoeAnnouncement } from '../utils/doeAnnouncement.js';
 import {
   type CityMatcherSpec,
   discoverDoePdfUrls,
-  extractPdfTextTokens,
-  type GlobalPetrolBenchmark,
+  doeWeekOf,
+  extractPeriodFromPages,
   type ParsedDoeCityFuel,
+  type ParsedFuelRow,
   parseDoeCityPrices,
   parseGlobalPetrolPricesHtml,
 } from '../utils/doePdfParser.js';
+import { extractPdfTokens } from './pdfText.js';
 import {
   NEWS_TOPIC_DEFINITIONS,
   parseGoogleNewsRss,
@@ -23,6 +28,7 @@ export interface LiveLuzonSnapshot {
   cities: CityFuelEntry[];
   doePeriodLabel: string;
   liveMatchedCount: number;
+  announcements: PriceAnnouncement[];
   nationalBenchmark: {
     dateLabel: string;
     gasoline: number | null;
@@ -44,8 +50,9 @@ const NORTH_LUZON_SPECS: CityMatcherSpec[] = [
   { id: 'r1-laoag', cityRegex: /LAOAG/i },
   { id: 'r2-tuguegarao', cityRegex: /TUGUEGARAO/i },
   { id: 'r3-angeles', cityRegex: /ANGELES/i },
+  { id: 'r3-mabalacat', cityRegex: /MABALACAT/i },
   { id: 'r3-malolos', cityRegex: /MALOLOS/i },
-  { id: 'r3-tarlac', cityRegex: /TARLAC/i },
+  { id: 'r3-tarlac', cityRegex: /TARLAC\s*CITY/i },
   { id: 'r3-olongapo', cityRegex: /OLONGAPO|SUBIC/i },
 ];
 
@@ -81,6 +88,7 @@ const MINDANAO_SPECS: CityMatcherSpec[] = [
   { id: 'r9-zamboanga', cityRegex: /Zamboanga\s*City/i },
   { id: 'r10-cdo', cityRegex: /Cagayan\s*de\s*Oro/i },
   { id: 'r10-iligan', cityRegex: /Iligan\s*City/i },
+  { id: 'r11-davao', cityRegex: /Davao\s*City/i },
   { id: 'r11-tagum', cityRegex: /Tagum\s*City/i },
   { id: 'r11-digos', cityRegex: /Digos\s*City/i },
   { id: 'r12-gensan', cityRegex: /General\s*Santos/i },
@@ -95,11 +103,6 @@ const NEXT_ADJUSTMENT = 'Next Tuesday, 6:00 AM';
 const CACHE_TTL_MS = 10 * 60 * 1000; // Auto-refresh every 10 minutes
 let cachedSnapshot: { data: LiveLuzonSnapshot; expiresAt: number } | null = null;
 let inFlightSnapshot: Promise<LiveLuzonSnapshot> | null = null;
-
-export function clearLiveSnapshotCache(): void {
-  cachedSnapshot = null;
-  inFlightSnapshot = null;
-}
 
 async function fetchWithTimeout(url: string, timeoutMs = 8000): Promise<Response> {
   const controller = new AbortController();
@@ -117,54 +120,46 @@ async function fetchWithTimeout(url: string, timeoutMs = 8000): Promise<Response
   }
 }
 
-async function fetchTextSafe(url: string, timeoutMs = 20000): Promise<string> {
-  try {
-    const resp = await fetchWithTimeout(url, timeoutMs);
-    if (!resp.ok) return '';
-    return await resp.text();
-  } catch {
-    return '';
+// DOE's site drops requests now and then, so each download gets a second try.
+async function fetchTextSafe(url: string, timeoutMs = 12000): Promise<string> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const resp = await fetchWithTimeout(url, timeoutMs);
+      if (resp.ok) return await resp.text();
+    } catch {
+      // Try again
+    }
   }
+  return '';
 }
 
-async function fetchBufferSafe(url: string, timeoutMs = 20000): Promise<Buffer | null> {
-  try {
-    const resp = await fetchWithTimeout(url, timeoutMs);
-    if (!resp.ok) return null;
-    return Buffer.from(await resp.arrayBuffer());
-  } catch {
-    return null;
+async function fetchBufferSafe(url: string, timeoutMs = 12000): Promise<Buffer | null> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const resp = await fetchWithTimeout(url, timeoutMs);
+      if (resp.ok) return Buffer.from(await resp.arrayBuffer());
+    } catch {
+      // Try again
+    }
   }
+  return null;
 }
 
-function buildLiveTrend(
-  currentDiesel: number,
-  currentUnleaded: number,
-  currentPremium: number,
-  gasBench: GlobalPetrolBenchmark | null,
-  dieselBench: GlobalPetrolBenchmark | null
-) {
-  const now = { weekLabel: 'Now', diesel: currentDiesel, unleaded: currentUnleaded, premium: currentPremium };
-  // Only show a past point when GlobalPetrolPrices actually reports last month's price.
-  if (!gasBench?.current || !gasBench.oneMonthAgo || !dieselBench?.current || !dieselBench.oneMonthAgo) {
-    return [now];
-  }
-  const gasDelta = gasBench.oneMonthAgo - gasBench.current;
-  const dieselDelta = dieselBench.oneMonthAgo - dieselBench.current;
-  const r = (n: number) => Number(n.toFixed(2));
-  return [
-    {
-      weekLabel: '1 mo ago',
-      diesel: r(currentDiesel + dieselDelta),
-      unleaded: r(currentUnleaded + gasDelta),
-      premium: r(currentPremium + gasDelta),
-    },
-    now,
-  ];
+/** Recent weekly changes published by DOE, newest first, one per week. */
+async function fetchDoeAnnouncements(): Promise<PriceAnnouncement[]> {
+  const listing = await fetchTextSafe('https://doe.gov.ph/news-and-events/press-releases');
+  const links = discoverFuelReleaseLinks(listing).slice(0, 4);
+  const parsed = await Promise.all(
+    links.map(async ({ url, title }) => parseDoeAnnouncement(await fetchTextSafe(url), url, title))
+  );
+  const newestFirst = parsed
+    .filter((a): a is PriceAnnouncement => a !== null)
+    .sort((x, y) => y.startIso.localeCompare(x.startIso));
+  return newestFirst.filter((a, n) => a.startIso !== newestFirst[n - 1]?.startIso);
 }
 
 async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
-  const [ncrHtml, nlHtml, slHtml, visHtml, minHtml, gppGasHtml, gppDieselHtml] = await Promise.all([
+  const [ncrHtml, nlHtml, slHtml, visHtml, minHtml, gppGasHtml, gppDieselHtml, announcements] = await Promise.all([
     fetchTextSafe('https://doe.gov.ph/data-and-prices/liquid-fuels/retail-pump-prices/ncr-pump-prices'),
     fetchTextSafe(
       'https://doe.gov.ph/data-and-prices/liquid-fuels/retail-pump-prices/north-luzon-pump-prices'
@@ -180,6 +175,7 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
     ),
     fetchTextSafe('https://www.globalpetrolprices.com/Philippines/gasoline_prices/'),
     fetchTextSafe('https://www.globalpetrolprices.com/Philippines/diesel_prices/'),
+    fetchDoeAnnouncements(),
   ]);
 
   const gasBench = gppGasHtml ? parseGlobalPetrolPricesHtml(gppGasHtml) : null;
@@ -198,7 +194,7 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
     { infos: minHtml ? discoverDoePdfUrls(minHtml) : [], specs: MINDANAO_SPECS },
   ];
 
-  const parsedByCityId: Record<string, ParsedDoeCityFuel> = {};
+  const parsedByCityId: Record<string, ParsedDoeCityFuel & { weekEnd: number; url: string }> = {};
   let latestPeriodLabel = '';
   let latestTs = 0;
 
@@ -218,18 +214,44 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
         if (remaining.length === 0) break;
         const buf = await fetchBufferSafe(info.url);
         if (!buf) continue;
-        const parsed = parseDoeCityPrices(extractPdfTextTokens(buf), remaining, info.periodLabel);
-        Object.assign(parsedByCityId, parsed);
+        const pages = await extractPdfTokens(buf).catch(() => []);
+        // The week printed in the report wins over its file name, which DOE sometimes mistypes.
+        const week = extractPeriodFromPages(pages) ?? info;
+        const parsed = parseDoeCityPrices(pages, remaining, week.periodLabel);
+        for (const [id, prices] of Object.entries(parsed)) {
+          parsedByCityId[id] = { ...prices, weekEnd: week.timestamp, url: info.url };
+        }
         remaining = remaining.filter((spec) => !parsed[spec.id]);
       }
     })
   );
 
+  if (latestTs > 0) {
+    const toRow = ([min, max, common]: [number, number, number | null]): ParsedFuelRow => ({
+      min,
+      max,
+      common: common ?? Number(((min + max) / 2).toFixed(2)),
+      commonReported: common !== null,
+    });
+    for (const [id, reading] of Object.entries(SCANNED_READINGS)) {
+      const week = doeWeekOf(Date.parse(reading.weekEndIso));
+      if (parsedByCityId[id] && parsedByCityId[id].weekEnd >= week.timestamp) continue;
+      parsedByCityId[id] = {
+        diesel: toRow(reading.diesel),
+        unleaded: toRow(reading.unleaded),
+        premium: toRow(reading.premium),
+        periodLabel: week.periodLabel,
+        weekEnd: week.timestamp,
+        url: reading.sourceUrl,
+      };
+    }
+  }
+
   // News about next week's price change drives the forecast
   const signalHeadlines = await fetchForecastSignalHeadlines();
   const quickHeadlines = signalHeadlines.slice(0, 5);
   const quickForecast =
-    signalHeadlines.length > 0 ? summarizeHeadlinesDirection(signalHeadlines) : null;
+    signalHeadlines.length > 0 ? summarizeHeadlinesDirection(signalHeadlines, new Date()) : null;
 
   const liveMatchedCount = Object.keys(parsedByCityId).length;
   const doePeriodLabel = latestPeriodLabel ? `DOE ${latestPeriodLabel}` : 'DOE Reference';
@@ -264,7 +286,13 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
         unleadedRange: [live.unleaded.min, live.unleaded.max],
         premiumRange: [live.premium.min, live.premium.max],
         lastUpdated: `DOE ${live.periodLabel}`,
-        weeklyTrend: buildLiveTrend(diesel, unleaded, premium, gasBench, dieselBench),
+        weekEndIso: new Date(live.weekEnd).toISOString().slice(0, 10),
+        sourceUrl: live.url,
+        commonReported: {
+          diesel: live.diesel.commonReported,
+          unleaded: live.unleaded.commonReported,
+          premium: live.premium.commonReported,
+        },
       },
       forecast: quickForecast
         ? {
@@ -296,14 +324,15 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
     cities,
     doePeriodLabel,
     liveMatchedCount,
+    announcements,
     nationalBenchmark,
     syncedAt: new Date().toISOString(),
   };
 }
 
 export async function getLiveDoeLuzonSnapshot(forceRefresh = false): Promise<LiveLuzonSnapshot> {
-  if (forceRefresh) {
-    clearLiveSnapshotCache();
+  if (forceRefresh && !inFlightSnapshot) {
+    if (cachedSnapshot) cachedSnapshot.expiresAt = 0;
   }
   if (cachedSnapshot && Date.now() < cachedSnapshot.expiresAt) {
     return cachedSnapshot.data;
@@ -311,11 +340,16 @@ export async function getLiveDoeLuzonSnapshot(forceRefresh = false): Promise<Liv
   if (!inFlightSnapshot) {
     inFlightSnapshot = fetchLiveDoeLuzonSnapshotUncached()
       .then((data) => {
+        inFlightSnapshot = null;
+        // DOE's site is down: keep serving the last good prices, which carry their own week label.
+        if (data.liveMatchedCount === 0 && cachedSnapshot && cachedSnapshot.data.liveMatchedCount > 0) {
+          cachedSnapshot.expiresAt = Date.now() + 60_000;
+          return cachedSnapshot.data;
+        }
         cachedSnapshot = {
           data,
           expiresAt: Date.now() + (data.liveMatchedCount > 0 ? CACHE_TTL_MS : 60_000),
         };
-        inFlightSnapshot = null;
         return data;
       })
       .catch((err) => {

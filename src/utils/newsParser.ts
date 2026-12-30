@@ -187,7 +187,7 @@ export function parseGoogleNewsRss(
   topicId?: NewsTopicId
 ): NewsHeadline[] {
   const itemMatches = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
-  const parsedItems: Array<{ item: NewsHeadline; timestamp: number; isEditorial: boolean }> = [];
+  const parsedItems: Array<{ item: NewsHeadline; timestamp: number}> = [];
   const seenKeys = new Set<string>();
 
   for (const itemXml of itemMatches) {
@@ -227,16 +227,17 @@ export function parseGoogleNewsRss(
           month: 'short',
           day: 'numeric',
           year: 'numeric',
+          timeZone: 'Asia/Manila',
         });
       }
     }
 
     const cleanSource = source || 'PH News';
-    const isEditorial = !/facebook|youtube|tiktok|instagram/i.test(cleanSource);
+    // Social posts are reposts, not sources.
+    if (/facebook|youtube|tiktok|instagram/i.test(cleanSource)) continue;
 
     parsedItems.push({
       timestamp,
-      isEditorial,
       item: {
         title: cleanTitle,
         source: cleanSource,
@@ -248,21 +249,13 @@ export function parseGoogleNewsRss(
     });
   }
 
-  // Sort strictly newest-first (keeping verified news outlets slightly ahead on identical day)
-  parsedItems.sort((a, b) => {
-    const dayDiff = Math.floor(b.timestamp / 86_400_000) - Math.floor(a.timestamp / 86_400_000);
-    if (dayDiff !== 0) return b.timestamp - a.timestamp;
-    if (a.isEditorial !== b.isEditorial) return a.isEditorial ? -1 : 1;
-    return b.timestamp - a.timestamp;
-  });
+  parsedItems.sort((a, b) => b.timestamp - a.timestamp);
 
   return parsedItems.slice(0, limit).map((entry) => entry.item);
 }
 
-const RECENT_WINDOW_MS = 3 * 86_400_000;
-
 function headlineTime(h: NewsHeadline): number {
-  const t = new Date(h.publishedAt).getTime();
+  const t = Date.parse(`${h.publishedAt} UTC`);
   return Number.isNaN(t) ? 0 : t;
 }
 
@@ -274,7 +267,7 @@ function extractGeneralPesoPerLiter(text: string): number | null {
   return Number.isFinite(n) && n > 0 && n <= 20 ? n : null;
 }
 
-export function summarizeHeadlinesDirection(headlines: NewsHeadline[]): {
+export function summarizeHeadlinesDirection(headlines: NewsHeadline[], now?: Date): {
   direction: PriceDirection;
   confidence: 'high' | 'moderate' | 'low';
   confidencePercent: number;
@@ -284,8 +277,6 @@ export function summarizeHeadlinesDirection(headlines: NewsHeadline[]): {
   summary: string;
   drivers: ForecastDriver[];
 } {
-  // Deduplicate, sort newest first, and keep only this week's news cycle
-  // (articles within 3 days of the newest one) so old rollback/hike stories don't outvote fresh ones.
   const seen = new Set<string>();
   const unique = headlines.filter((h) => {
     const key = normalizeTitleKey(h.title);
@@ -294,28 +285,16 @@ export function summarizeHeadlinesDirection(headlines: NewsHeadline[]): {
     return true;
   });
   unique.sort((a, b) => headlineTime(b) - headlineTime(a));
-  const newest = unique.length > 0 ? headlineTime(unique[0]) : 0;
-  // PH pump prices change every Tuesday. Articles from that Tuesday or earlier describe the
-  // change that already happened, so only articles published after it count toward next week.
+
+  // Prices change every Tuesday and the news recaps that change until Wednesday.
+  // Only articles from Thursday on are about the next change; before that there is no outlook.
   let recent = unique;
-  if (newest) {
-    const newestDate = new Date(newest);
-    const daysSinceTuesday = (newestDate.getDay() - 2 + 7) % 7 || 7;
-    const lastTuesday = new Date(newestDate);
-    lastTuesday.setHours(0, 0, 0, 0);
-    lastTuesday.setDate(lastTuesday.getDate() - daysSinceTuesday);
-    const cutoff = lastTuesday.getTime() + 86_400_000; // start of Wednesday
-    const afterAdjustment = unique.filter((h) => {
-      const t = headlineTime(h);
-      return t === 0 || t >= cutoff;
-    });
-    recent =
-      afterAdjustment.length > 0
-        ? afterAdjustment
-        : unique.filter((h) => {
-            const t = headlineTime(h);
-            return t === 0 || newest - t <= RECENT_WINDOW_MS;
-          });
+  if (now) {
+    const manilaToday = new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
+    const today = Date.parse(`${manilaToday}T00:00:00Z`);
+    const sinceTuesday = (new Date(today).getUTCDay() - 2 + 7) % 7;
+    const thursday = today - (sinceTuesday - 2) * 86_400_000;
+    recent = unique.filter((h) => headlineTime(h) >= thursday);
   }
 
   let upCount = 0;
