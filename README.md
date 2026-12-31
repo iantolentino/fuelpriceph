@@ -5,7 +5,7 @@ Weekly pump prices and next-week price outlook for cities across the Philippines
 Live site: https://fuelpriceph.vercel.app
 
 ![FuelPricePH dashboard](docs/screenshots/desktop.png)
-
+ 
 ## Features
 
 - **City pump prices** for Diesel, Unleaded 91 and Premium 95, read from the Department of Energy (DOE) weekly price monitoring PDFs. Where DOE prints no common price, the app shows the station range instead.
