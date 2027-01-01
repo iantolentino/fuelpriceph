@@ -20,7 +20,7 @@ Live site: https://fuelpriceph.vercel.app
 | Data | Source |
 | --- | --- |
 | City pump prices | DOE weekly price monitoring reports (doe.gov.ph) |
-| Weekly change | DOE press releases (doe.gov.ph) |
+| Weekly change | DOE press releases (doe.gov.ph) | 
 | National cross-check | GlobalPetrolPrices |
 | Next-week outlook and news | Google News RSS (Inquirer, Philstar, GMA, ABS-CBN, PNA and others) |
 | Optional AI summary | Gemini or Groq, only when an API key is set |
