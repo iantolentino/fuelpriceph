@@ -159,40 +159,26 @@ async function fetchDoeAnnouncements(): Promise<PriceAnnouncement[]> {
 }
 
 async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
-  const [ncrHtml, nlHtml, slHtml, visHtml, minHtml, gppGasHtml, gppDieselHtml, announcements] = await Promise.all([
-    fetchTextSafe('https://doe.gov.ph/data-and-prices/liquid-fuels/retail-pump-prices/ncr-pump-prices'),
-    fetchTextSafe(
-      'https://doe.gov.ph/data-and-prices/liquid-fuels/retail-pump-prices/north-luzon-pump-prices'
-    ),
-    fetchTextSafe(
-      'https://doe.gov.ph/data-and-prices/liquid-fuels/retail-pump-prices/south-luzon-pump-prices'
-    ),
-    fetchTextSafe(
-      'https://doe.gov.ph/data-and-prices/liquid-fuels/retail-pump-prices/visayas-pump-prices'
-    ),
-    fetchTextSafe(
-      'https://doe.gov.ph/data-and-prices/liquid-fuels/retail-pump-prices/mindanao-pump-prices'
-    ),
+  const listing = (region: string) =>
+    fetchTextSafe(`https://doe.gov.ph/data-and-prices/liquid-fuels/retail-pump-prices/${region}-pump-prices`);
+  const southLuzon = listing('south-luzon');
+  // Each region starts reading its reports as soon as its own list is in.
+  const pdfJobs: Array<{ html: Promise<string>; only?: RegExp; specs: CityMatcherSpec[] }> = [
+    { html: listing('ncr'), specs: NCR_SPECS },
+    { html: listing('north-luzon'), specs: NORTH_LUZON_SPECS },
+    { html: southLuzon, only: /CALABARZON|IV-A/i, specs: REGION_4A_SPECS },
+    { html: southLuzon, only: /MIMAROPA|IV-B/i, specs: REGION_4B_SPECS },
+    { html: southLuzon, only: /Bicol|Region%20V/i, specs: REGION_5_SPECS },
+    { html: listing('visayas'), specs: VISAYAS_SPECS },
+    { html: listing('mindanao'), specs: MINDANAO_SPECS },
+  ];
+  const others = Promise.all([
     fetchTextSafe('https://www.globalpetrolprices.com/Philippines/gasoline_prices/'),
     fetchTextSafe('https://www.globalpetrolprices.com/Philippines/diesel_prices/'),
     fetchDoeAnnouncements(),
+    // News about next week's price change drives the forecast
+    fetchForecastSignalHeadlines(),
   ]);
-
-  const gasBench = gppGasHtml ? parseGlobalPetrolPricesHtml(gppGasHtml) : null;
-  const dieselBench = gppDieselHtml ? parseGlobalPetrolPricesHtml(gppDieselHtml) : null;
-
-  const pdfJobs: Array<{
-    infos: Array<{ url: string; periodLabel: string; timestamp: number }>;
-    specs: CityMatcherSpec[];
-  }> = [
-    { infos: ncrHtml ? discoverDoePdfUrls(ncrHtml) : [], specs: NCR_SPECS },
-    { infos: nlHtml ? discoverDoePdfUrls(nlHtml) : [], specs: NORTH_LUZON_SPECS },
-    { infos: slHtml ? discoverDoePdfUrls(slHtml, /CALABARZON|IV-A/i) : [], specs: REGION_4A_SPECS },
-    { infos: slHtml ? discoverDoePdfUrls(slHtml, /MIMAROPA|IV-B/i) : [], specs: REGION_4B_SPECS },
-    { infos: slHtml ? discoverDoePdfUrls(slHtml, /Bicol|Region%20V/i) : [], specs: REGION_5_SPECS },
-    { infos: visHtml ? discoverDoePdfUrls(visHtml) : [], specs: VISAYAS_SPECS },
-    { infos: minHtml ? discoverDoePdfUrls(minHtml) : [], specs: MINDANAO_SPECS },
-  ];
 
   const parsedByCityId: Record<string, ParsedDoeCityFuel & { weekEnd: number; url: string }> = {};
   let latestPeriodLabel = '';
@@ -204,13 +190,21 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
   await Promise.all(
     pdfJobs.map(async (job) => {
       // Newest report across ALL regions, not whichever region finished downloading first.
-      const top = job.infos[0];
+      const html = await job.html;
+      const infos = html ? discoverDoePdfUrls(html, job.only) : [];
+      const top = infos[0];
       if (top && top.timestamp > latestTs) {
         latestTs = top.timestamp;
         latestPeriodLabel = top.periodLabel;
       }
       let remaining = job.specs;
-      for (const info of job.infos.slice(0, 3)) {
+      for (const info of infos.slice(0, 3)) {
+        // A city already read by eye gains nothing from that week's report or an older one.
+        // Those scans are up to 9 MB, and were most of the loading time.
+        remaining = remaining.filter((spec) => {
+          const reading = SCANNED_READINGS[spec.id];
+          return !reading || info.timestamp > doeWeekOf(Date.parse(reading.weekEndIso)).timestamp;
+        });
         if (remaining.length === 0) break;
         const buf = await fetchBufferSafe(info.url);
         if (!buf) continue;
@@ -247,8 +241,9 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
     }
   }
 
-  // News about next week's price change drives the forecast
-  const signalHeadlines = await fetchForecastSignalHeadlines();
+  const [gppGasHtml, gppDieselHtml, announcements, signalHeadlines] = await others;
+  const gasBench = gppGasHtml ? parseGlobalPetrolPricesHtml(gppGasHtml) : null;
+  const dieselBench = gppDieselHtml ? parseGlobalPetrolPricesHtml(gppDieselHtml) : null;
   const quickHeadlines = signalHeadlines.slice(0, 5);
   const quickForecast =
     signalHeadlines.length > 0 ? summarizeHeadlinesDirection(signalHeadlines, new Date()) : null;

@@ -14,6 +14,8 @@ interface PriceBoardProps {
   onSelectCity: (city: CityFuelEntry) => void;
   onRefresh: () => void;
   isRefreshing: boolean;
+  /** Shown while the prices are a saved copy. */
+  note: string | null;
 }
 
 const FUELS: Array<{ kind: FuelKind; label: string; short: string; tag: string }> = [
@@ -30,6 +32,7 @@ export const PriceBoard: React.FC<PriceBoardProps> = ({
   onSelectCity,
   onRefresh,
   isRefreshing,
+  note,
 }) => {
   const { prices } = city;
   // Once DOE's report covers the week of the change, the price already includes it.
@@ -201,6 +204,9 @@ export const PriceBoard: React.FC<PriceBoardProps> = ({
               <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
               {isRefreshing ? 'Updating…' : 'Refresh'}
             </button>
+            <span role="status" className="font-semibold">
+              {note}
+            </span>
           </div>
         </div>
       </div>

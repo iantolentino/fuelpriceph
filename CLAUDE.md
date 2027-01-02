@@ -19,7 +19,8 @@ Philippine pump prices per city. React 19 + Vite + Tailwind front end, Express A
 3. `src/utils/doePdfParser.ts` reads the week (the one printed in the PDF wins over the file name) and each city's block of rows.
 4. `src/utils/doeAnnouncement.ts` reads the weekly change from DOE press releases; returns null if anything is unclear.
 5. `src/utils/newsParser.ts` handles Google News. `outlookByFuel` reads gasoline and diesel separately from articles since Thursday; this is what the screen shows.
-6. `server.ts`: `GET /api/luzon/index` (prices) and `POST /api/fuel/live` (news, optional AI outlook).
+6. `scripts/snapshot.ts` runs in `npm run build` and saves the prices to `public/prices.json` (not in git). The page shows that copy, with a note, only if the live prices take over 0.8 s and the copy is under 8 days old; live prices then replace it.
+7. `server.ts`: `GET /api/luzon/index` (prices) and `POST /api/fuel/live` (news, optional AI outlook).
 
 Screen (one page, top to bottom): `Header`, `PriceBoard` (city picker, prices, same-province cities, sources), `NewsSection` (next Tuesday + news), `CommuterCalculator`, `Footer` (AI option tucked away). Shared bits in `ui.tsx`. City list: `src/data/luzonFuelData.ts`; a city also needs a matcher in `liveLuzonService.ts`.
 
@@ -46,10 +47,11 @@ No fare forecast in Commute: the old one used a made-up factor.
 - DOE surveys few stations in Pampanga: Dec 22-28 lists only Seaoil in Angeles and nothing in Mabalacat. Mabalacat uses Dec 15-21 (Rephil only: diesel 73.60, 91 62.40, 95 63.00).
 
 ## Commands
-`npm run dev` (port 3000) · `npx tsx --test src/utils/*.test.ts` · `npx tsc --noEmit` · `npx vite build`
+`npm run dev` (port 3000) · `npx tsx --test src/utils/*.test.ts` · `npx tsc --noEmit` · `npm run build`
 
 ## Status (Jan 2, 2027)
 Everything is pushed to main; Vercel deploys from there.
+- Slow first load fixed: 17 s to 2-3 s. It was downloading 9 MB and 6 MB scans looking for Mabalacat, which is already in `scannedReadings.ts`. Reports from a hand-read week or older are now skipped for that city.
 - Redesign: Simple/Detailed switch removed (one page now), AI settings moved to the footer, outlook split per fuel (mixed weeks used to say "no clear news").
 
 ### Dec 30, 2026

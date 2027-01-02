@@ -17,7 +17,19 @@ interface CityIndex {
   cities: CityFuelEntry[];
   announcements: PriceAnnouncement[];
   nationalBenchmark: NationalBenchmark | null;
+  syncedAt: string;
 }
+
+async function fetchIndex(url: string): Promise<CityIndex> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(String(res.status));
+  const data = (await res.json()) as CityIndex;
+  if (!data?.cities?.length) throw new Error('empty');
+  return data;
+}
+
+// DOE reports weekly, so an older saved copy would show outdated prices.
+const SAVED_MAX_AGE_MS = 8 * 24 * 60 * 60 * 1000;
 
 const AUTO_REFRESH_MS = 10 * 60 * 1000; // matches the server cache TTL
 
@@ -42,17 +54,28 @@ function writeStorage(key: string, value: string) {
 export default function App() {
   const [index, setIndex] = useState<CityIndex | null>(null);
   const [loadError, setLoadError] = useState(false);
+  // True while the prices on screen are the copy saved with the last deploy.
+  const [isSaved, setIsSaved] = useState(false);
 
   async function loadCities() {
     setLoadError(false);
+    let live = false;
+    // The live prices usually arrive within a second. If not, show the saved ones meanwhile.
+    const savedTimer = window.setTimeout(async () => {
+      const saved = await fetchIndex('/prices.json').catch(() => null);
+      if (live || !saved || Date.now() - Date.parse(saved.syncedAt) > SAVED_MAX_AGE_MS) return;
+      setIndex((current) => current ?? saved);
+      setIsSaved(true);
+    }, 800);
     try {
-      const res = await fetch('/api/luzon/index');
-      if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as CityIndex;
-      if (!data?.cities?.length) throw new Error('empty');
+      const data = await fetchIndex('/api/luzon/index');
+      live = true;
       setIndex(data);
+      setIsSaved(false);
     } catch {
       setLoadError(true);
+    } finally {
+      if (live) window.clearTimeout(savedTimer);
     }
   }
 
@@ -93,10 +116,15 @@ export default function App() {
     );
   }
 
-  return <Dashboard initialIndex={index} />;
+  return (
+    <Dashboard
+      initialIndex={index}
+      savedNote={!isSaved ? null : loadError ? "Newest prices didn't load. Showing saved ones." : 'Checking for newer prices…'}
+    />
+  );
 }
 
-function Dashboard({ initialIndex }: { initialIndex: CityIndex }) {
+function Dashboard({ initialIndex, savedNote }: { initialIndex: CityIndex; savedNote: string | null }) {
   const initialCities = initialIndex.cities;
   // The visitor's saved city, else Angeles.
   const DEFAULT_CITY =
@@ -105,6 +133,8 @@ function Dashboard({ initialIndex }: { initialIndex: CityIndex }) {
     initialCities[0];
 
   const [index, setIndex] = useState<CityIndex>(initialIndex);
+  // The live prices replace the saved ones when they arrive.
+  useEffect(() => setIndex(initialIndex), [initialIndex]);
   const phCities = index.cities;
   const [apiKeys, setApiKeys] = useState(() => ({
     gemini: readStorage('fuelpriceph:key:gemini'),
@@ -244,6 +274,7 @@ function Dashboard({ initialIndex }: { initialIndex: CityIndex }) {
           onSelectCity={handleSelectCity}
           onRefresh={() => void fetchLivePrices(selectedCity.city, true)}
           isRefreshing={isFetchingLive}
+          note={savedNote}
         />
         {liveNotice && (
           <div role="alert" className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 flex items-center justify-between gap-4">
