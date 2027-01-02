@@ -4,16 +4,18 @@ Weekly pump prices and next-week price outlook for cities across the Philippines
 
 Live site: https://fuelpriceph.vercel.app
 
-![FuelPricePH dashboard](docs/screenshots/desktop.png)
+![FuelPricePH on desktop](docs/screenshots/desktop.png)
+
+<img src="docs/screenshots/mobile.png" alt="FuelPricePH on a phone" width="300" />
 
 ## Features
 
 - **City pump prices** for Diesel, Unleaded 91 and Premium 95, read from the Department of Energy (DOE) weekly price monitoring PDFs. Where DOE prints no common price, the app shows the station range instead.
 - **This week's change**, the exact amount from DOE's own press release, with a link.
-- **Next Tuesday**, from news published since Thursday. No amount is shown unless an article states one.
+- **Next Tuesday**, gasoline and diesel separately, from news published since Thursday. No amount is shown unless an article states one.
 - **Latest fuel news** grouped by price changes, diesel, gasoline and DOE announcements.
-- **Fuel budget calculator** for motorcycles, cars and commuters: full-tank cost, weekly spend and the effect of next week's change.
-- **Simple and Detailed views** and a city list per island group.
+- **Fuel budget calculator** for motorcycles, cars and commuters: weekly and monthly spend and full-tank cost.
+- **Easy to read**: large text, light and dark, built for phones, checked against WCAG 2.2 AA contrast and target size.
 
 ## Data sources
 

@@ -1,26 +1,95 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
 
+/* Yellow road sign, black price board. Lower sections follow the phone's light or dark setting. */
 @theme {
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --color-sign: #ffc72c;
+  --color-tar: #14130f;
+  --color-board-muted: #c9c5b8;
+  --color-board-up: #ff9b8f;
+  --color-board-down: #7fe0a3;
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-link: var(--link);
+  --color-up: var(--up);
+  --color-down: var(--down);
+}
+
+:root {
+  color-scheme: light;
+  --paper: #ffffff;
+  --card: #f4f2ec;
+  --ink: #14130f;
+  --muted: #5c5a52;
+  --line: #d9d5c9;
+  --field: #807c70;
+  --link: #0b57a4;
+  --up: #b3261e;
+  --down: #17663a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #1b1a16;
+    --card: #28261f;
+    --ink: #f5f3ec;
+    --muted: #b9b5a8;
+    --line: #434037;
+    --field: #8f8b7e;
+    --link: #93c8ff;
+    --up: #ff9b8f;
+    --down: #7fe0a3;
+  }
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    color-scheme: dark;
+    scroll-padding-top: 16px;
   }
-
-  h1, h2, h3, h4 {
-    font-family: var(--font-display);
+  h1, h2, h3 {
     text-wrap: balance;
+  }
+  button, select, summary, label {
+    cursor: pointer;
+  }
+  select {
+    appearance: none;
+    padding-right: 2.5rem !important;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(-45deg, transparent 50%, currentColor 50%);
+    background-size: 8px 8px;
+    background-position: right 20px center, right 12px center;
+    background-repeat: no-repeat;
+  }
+  :focus-visible {
+    outline: 3px solid var(--link);
+    outline-offset: 2px;
+  }
+  .on-sign :focus-visible {
+    outline-color: var(--color-tar);
+  }
+  .on-board :focus-visible {
+    outline-color: #fff;
   }
 }
 
-.tabular-nums {
+.num {
   font-variant-numeric: tabular-nums;
 }
 
+/* The strip of road under the price board. */
+.road {
+  height: 18px;
+  background: repeating-linear-gradient(90deg, #fff 0 36px, transparent 36px 72px) 0 50% / 72px 3px repeat-x var(--color-tar);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

@@ -8,9 +8,10 @@ import type {
 } from '../types/fuel.js';
 
 export function formatPhp(amount: number, showSign = false): string {
-  const absFormatted = Math.abs(amount).toFixed(2);
+  const money = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const absFormatted = money(Math.abs(amount));
   if (!showSign) {
-    return `₱${amount.toFixed(2)}`;
+    return `₱${money(amount)}`;
   }
   if (amount > 0.005) {
     return `+₱${absFormatted}`;

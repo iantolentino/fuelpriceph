@@ -1,308 +1,186 @@
 import React, { useEffect, useState } from 'react';
 import { Bike, Bus, Car } from 'lucide-react';
 import type { FuelKind, TransportMode } from '../types/fuel';
-import {
-  calculateVehicleImpact,
-  formatPhp,
-  getDefaultPresetForMode,
-} from '../utils/fuelCalculations';
+import { calculateVehicleImpact, formatPhp, getDefaultPresetForMode } from '../utils/fuelCalculations';
+import { Change } from './ui';
 
 interface CommuterCalculatorProps {
-  prices: {
-    diesel: number;
-    unleaded: number;
-    premium: number;
-    commonReported: Record<FuelKind, boolean>;
-  };
-  deltas: {
-    diesel: number;
-    unleaded: number;
-    premium: number;
-  };
-  selectedFuel: FuelKind;
-  onSelectFuel: (kind: FuelKind) => void;
+  cityName: string;
+  prices: Record<FuelKind, number> & { commonReported: Record<FuelKind, boolean> };
+  /** Next Tuesday's change per liter, 0 when no article states one. */
+  deltas: Record<FuelKind, number>;
+  /** True when the article says "up to". */
+  upTo: Record<FuelKind, boolean>;
 }
 
-const MODE_TABS: Array<{ id: TransportMode; label: string; Icon: React.ElementType }> = [
+const MODES: Array<{ id: TransportMode; label: string; Icon: React.ElementType }> = [
   { id: 'motorcycle', label: 'Motorcycle', Icon: Bike },
   { id: 'car', label: 'Car', Icon: Car },
   { id: 'commuter', label: 'Commute', Icon: Bus },
 ];
 
-const FUEL_TABS: Array<{ id: FuelKind; label: string }> = [
+const FUELS: Array<{ id: FuelKind; label: string }> = [
   { id: 'diesel', label: 'Diesel' },
-  { id: 'unleaded', label: 'Unleaded' },
-  { id: 'premium', label: 'Premium' },
+  { id: 'unleaded', label: 'Unleaded 91' },
+  { id: 'premium', label: 'Premium 95' },
 ];
 
-export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({
-  prices,
-  deltas,
-  selectedFuel,
-  onSelectFuel,
-}) => {
-  const [mode, setMode] = useState<TransportMode>('motorcycle');
-  const [tankLiters, setTankLiters] = useState<number>(5.5);
-  const [weeklyKm, setWeeklyKm] = useState<number>(120);
-  const [kmPerLiter, setKmPerLiter] = useState<number>(43);
-  const [commuterTripsPerWeek, setCommuterTripsPerWeek] = useState<number>(12);
-  const [baseFarePhp, setBaseFarePhp] = useState<number>(35);
-
-  useEffect(() => {
-    const preset = getDefaultPresetForMode(mode);
-    setTankLiters(preset.tankLiters);
-    setWeeklyKm(preset.weeklyKm);
-    setKmPerLiter(preset.kmPerLiter);
-    setCommuterTripsPerWeek(preset.commuterTripsPerWeek);
-    setBaseFarePhp(preset.baseFarePhp);
-  }, [mode]);
-
-  const currentPrice = prices[selectedFuel];
-  const currentDelta = deltas[selectedFuel];
-  // Only show next-week amounts when a news report states one.
-  const hasOutlook = currentDelta !== 0;
-
-  const impact = calculateVehicleImpact({
-    mode,
-    fuelKind: selectedFuel,
-    currentPrice,
-    deltaPhp: currentDelta,
-    tankLiters,
-    weeklyKm,
-    kmPerLiter,
-    commuterTripsPerWeek,
-    baseFarePhp,
-  });
-
-  const deltaColor =
-    impact.weeklyDelta > 0.01
-      ? 'text-red-400'
-      : impact.weeklyDelta < -0.01
-        ? 'text-emerald-400'
-        : 'text-amber-400';
+/** Keeps what the person is typing; the total only uses it once it is a valid number. */
+const NumberField: React.FC<{
+  id: string;
+  label: string;
+  unit: string;
+  min: number;
+  max: number;
+  value: number;
+  onChange: (value: number) => void;
+}> = ({ id, label, unit, min, max, value, onChange }) => {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const parsed = Number(draft);
+  const invalid = draft.trim() === '' || !(parsed >= min && parsed <= max);
 
   return (
-    <section
-      aria-labelledby="commuter-calc-heading"
-      className="bg-slate-900 border border-slate-800 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4 lg:h-full lg:overflow-y-auto"
-    >
-      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3 pb-4 border-b border-slate-800">
-        <div>
-          <h2
-            id="commuter-calc-heading"
-            className="font-display text-lg sm:text-xl font-bold text-white"
-          >
-            Fuel budget
-          </h2>
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="Select transport mode"
-          className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-lg self-start"
-        >
-          {MODE_TABS.map(({ id, label, Icon }) => {
-            const active = mode === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setMode(id)}
-                className={`min-h-[40px] lg:min-h-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  active
-                    ? 'bg-amber-400 text-slate-950'
-                    : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
+    <div>
+      <label htmlFor={id} className="block font-semibold mb-1.5">
+        {label}
+      </label>
+      <div className="flex items-center gap-2">
+        <input
+          id={id}
+          type="number"
+          inputMode="decimal"
+          step="any"
+          min={min}
+          max={max}
+          value={draft}
+          aria-invalid={invalid}
+          aria-describedby={`${id}-help`}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            const next = Number(e.target.value);
+            if (e.target.value.trim() !== '' && next >= min && next <= max) onChange(next);
+          }}
+          onBlur={() => invalid && setDraft(String(value))}
+          className={`num w-24 min-h-12 px-3 text-lg font-semibold bg-paper border-2 rounded-lg ${
+            invalid ? 'border-up' : 'border-field'
+          }`}
+        />
+        <span className="text-muted">{unit}</span>
       </div>
+      <p id={`${id}-help`} className={`text-sm text-up ${invalid ? '' : 'sr-only'}`}>
+        Enter {min} to {max}
+      </p>
+    </div>
+  );
+};
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 lg:gap-6 lg:flex-1 lg:min-h-0">
-        <div className="xl:col-span-5 space-y-4">
-          <div>
-            <span className="block text-xs font-semibold text-slate-300 mb-1.5">
-              Fuel type
-            </span>
-            <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-950 border border-slate-800 rounded-lg">
-              {FUEL_TABS.map((tab) => {
-                const active = selectedFuel === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => onSelectFuel(tab.id)}
-                    aria-pressed={active}
-                    className={`min-h-[38px] lg:min-h-0 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer border ${
-                      active
-                        ? 'bg-sky-500/20 text-sky-200 border-sky-400/50'
-                        : 'text-slate-300 border-transparent hover:text-white hover:bg-slate-800/70'
-                    }`}
+export const CommuterCalculator: React.FC<CommuterCalculatorProps> = ({ cityName, prices, deltas, upTo }) => {
+  const [mode, setMode] = useState<TransportMode>('motorcycle');
+  const [fuel, setFuel] = useState<FuelKind>('unleaded');
+  const [inputs, setInputs] = useState(() => getDefaultPresetForMode('motorcycle'));
+  const set = (key: keyof typeof inputs) => (value: number) => setInputs((prev) => ({ ...prev, [key]: value }));
+
+  const commute = mode === 'commuter';
+  // No fare forecast: nobody publishes how a pump change moves fares.
+  const delta = commute ? 0 : deltas[fuel];
+  const impact = calculateVehicleImpact({
+    ...inputs,
+    mode,
+    fuelKind: fuel,
+    currentPrice: prices[fuel],
+    deltaPhp: delta,
+  });
+
+  return (
+    <section id="budget" aria-labelledby="budget-heading" className="bg-card">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-14">
+        <h2 id="budget-heading" className="text-3xl font-extrabold leading-tight">
+          What will you spend?
+        </h2>
+
+        <div className="mt-5 grid lg:grid-cols-2 gap-x-14 gap-y-8">
+          <div className="space-y-6">
+            <div role="group" aria-label="How you travel" className="grid grid-cols-3 gap-2 max-w-md">
+              {MODES.map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={mode === id}
+                  onClick={() => {
+                    setMode(id);
+                    setInputs(getDefaultPresetForMode(id));
+                  }}
+                  className={`min-h-16 px-1 py-2 flex flex-col items-center justify-center gap-1 font-semibold rounded-lg border-2 ${
+                    mode === id ? 'bg-sign text-tar border-tar' : 'bg-paper border-line hover:border-field'
+                  }`}
+                >
+                  <Icon className="w-6 h-6" aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {commute ? (
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-x-4 sm:gap-x-8 gap-y-5">
+                <NumberField id="rides" label="Rides per week" unit="rides" min={1} max={60} value={inputs.commuterTripsPerWeek} onChange={set('commuterTripsPerWeek')} />
+                <NumberField id="fare" label="Fare per ride" unit="pesos" min={13} max={1000} value={inputs.baseFarePhp} onChange={set('baseFarePhp')} />
+              </div>
+            ) : (
+              <>
+                <div className="max-w-md">
+                  <label htmlFor="fuel" className="block font-semibold mb-1.5">
+                    Fuel
+                  </label>
+                  <select
+                    id="fuel"
+                    value={fuel}
+                    onChange={(e) => setFuel(e.target.value as FuelKind)}
+                    className="w-full min-h-12 px-3 text-base font-semibold bg-paper border-2 border-field rounded-lg"
                   >
-                    {tab.label} ({formatPhp(prices[tab.id])})
-                  </button>
-                );
-              })}
-            </div>
+                    {FUELS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.label}, {formatPhp(prices[f.id])}
+                      </option>
+                    ))}
+                  </select>
+                  {!prices.commonReported[fuel] && (
+                    <p className="text-sm text-muted mt-1">Uses the middle of the station range.</p>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-x-4 sm:gap-x-8 gap-y-5">
+                  <NumberField id="km-week" label="Distance per week" unit="km" min={1} max={3000} value={inputs.weeklyKm} onChange={set('weeklyKm')} />
+                  <NumberField id="km-liter" label="Fuel economy" unit="km/L" min={1} max={100} value={inputs.kmPerLiter} onChange={set('kmPerLiter')} />
+                  <NumberField id="tank" label="Tank size" unit="liters" min={1} max={150} value={inputs.tankLiters} onChange={set('tankLiters')} />
+                </div>
+              </>
+            )}
           </div>
 
-          {!prices.commonReported[selectedFuel] && (
-            <p className="text-xs text-slate-400">Uses the middle of the station range.</p>
-          )}
-
-          {mode === 'commuter' ? (
-            <div className="grid grid-cols-2 gap-3">
+          <div className="bg-tar text-white rounded-2xl p-5 sm:p-7 self-start" aria-live="polite">
+            <p className="text-board-muted">{commute ? 'Your rides' : `At ${cityName} prices`}</p>
+            <p className="num text-5xl sm:text-6xl font-extrabold leading-none mt-2">{formatPhp(impact.weeklySpend)}</p>
+            <p className="text-lg font-semibold mt-1">per week</p>
+            <dl className="num mt-5 pt-4 border-t border-white/20 grid grid-cols-2 gap-4">
               <div>
-                <label
-                  htmlFor="commuter-trips"
-                  className="block text-xs font-medium text-slate-300 mb-1"
-                >
-                  Rides per week
-                </label>
-                <input
-                  id="commuter-trips"
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={commuterTripsPerWeek}
-                  onChange={(e) => setCommuterTripsPerWeek(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-full min-h-[42px] lg:min-h-0 px-3 py-1.5 text-sm font-mono tabular-nums bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-amber-400"
-                />
+                <dt className="text-board-muted">Per month</dt>
+                <dd className="text-2xl font-bold">{formatPhp(impact.monthlySpend)}</dd>
               </div>
               <div>
-                <label
-                  htmlFor="commuter-fare"
-                  className="block text-xs font-medium text-slate-300 mb-1"
-                >
-                  Fare per ride (₱)
-                </label>
-                <input
-                  id="commuter-fare"
-                  type="number"
-                  min={13}
-                  max={1000}
-                  value={baseFarePhp}
-                  onChange={(e) => setBaseFarePhp(Math.max(13, Number(e.target.value) || 13))}
-                  className="w-full min-h-[42px] lg:min-h-0 px-3 py-1.5 text-sm font-mono tabular-nums bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-amber-400"
-                />
+                <dt className="text-board-muted">{commute ? 'Per ride' : 'Full tank'}</dt>
+                <dd className="text-2xl font-bold">{formatPhp(impact.fullTankCost)}</dd>
               </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <div>
-                <label
-                  htmlFor="tank-liters"
-                  className="block text-xs font-medium text-slate-300 mb-1"
-                >
-                  Tank size (liters)
-                </label>
-                <input
-                  id="tank-liters"
-                  type="number"
-                  min={1}
-                  max={150}
-                  step={0.5}
-                  value={tankLiters}
-                  onChange={(e) => setTankLiters(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-full min-h-[42px] lg:min-h-0 px-2.5 py-1.5 text-sm font-mono tabular-nums bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-amber-400"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="weekly-km"
-                  className="block text-xs font-medium text-slate-300 mb-1"
-                >
-                  Km driven per week
-                </label>
-                <input
-                  id="weekly-km"
-                  type="number"
-                  min={10}
-                  max={3000}
-                  step={10}
-                  value={weeklyKm}
-                  onChange={(e) => setWeeklyKm(Math.max(0, Number(e.target.value) || 0))}
-                  className="w-full min-h-[42px] lg:min-h-0 px-2.5 py-1.5 text-sm font-mono tabular-nums bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-amber-400"
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="km-per-liter"
-                  className="block text-xs font-medium text-slate-300 mb-1"
-                >
-                  Km per liter
-                </label>
-                <input
-                  id="km-per-liter"
-                  type="number"
-                  min={1}
-                  max={100}
-                  step={0.5}
-                  value={kmPerLiter}
-                  onChange={(e) => setKmPerLiter(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-full min-h-[42px] lg:min-h-0 px-2.5 py-1.5 text-sm font-mono tabular-nums bg-slate-950 border border-slate-700 rounded-lg text-white focus:outline-none focus:border-amber-400"
-                />
-              </div>
-            </div>
-          )}
-
-          {impact.commuterNote && (
-            <p className="text-xs text-slate-400 leading-relaxed">{impact.commuterNote}</p>
-          )}
-        </div>
-
-        <div className="xl:col-span-7 xl:border-l xl:border-slate-800 xl:pl-6 flex flex-col justify-between gap-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            <div className="bg-slate-950/75 rounded-lg p-3.5 border border-slate-800">
-              <div className="text-xs text-slate-400">
-                {mode === 'commuter' ? 'Per ride' : 'Full tank'}
-              </div>
-              <div className="font-mono tabular-nums text-xl font-bold text-white mt-1">
-                {formatPhp(impact.fullTankCost)}
-              </div>
-              {hasOutlook && (
-                <div className="text-xs text-slate-400 mt-0.5 font-mono tabular-nums">
-                  Next week: {formatPhp(impact.projectedFullTankCost)}
-                </div>
-              )}
-            </div>
-
-            <div className="bg-slate-950/75 rounded-lg p-3.5 border border-slate-800">
-              <div className="text-xs text-slate-400">Per week</div>
-              <div className="font-mono tabular-nums text-xl font-bold text-white mt-1">
-                {formatPhp(impact.weeklySpend)}
-              </div>
-              {hasOutlook && (
-                <div className={`text-xs font-mono tabular-nums font-semibold mt-0.5 ${deltaColor}`}>
-                  {formatPhp(impact.weeklyDelta, true)} next week
-                </div>
-              )}
-            </div>
-
-            <div className="bg-slate-950/75 rounded-lg p-3.5 border border-slate-800">
-              <div className="text-xs text-slate-400">Per month</div>
-              <div className="font-mono tabular-nums text-xl font-bold text-white mt-1">
-                {formatPhp(impact.monthlySpend)}
-              </div>
-              <div className="text-xs text-slate-400 mt-0.5 font-mono tabular-nums">
-                {mode === 'commuter'
-                  ? `${commuterTripsPerWeek} rides a week`
-                  : `${impact.weeklyLiters} liters a week`}
-              </div>
-            </div>
+            </dl>
+            {delta !== 0 && (
+              <p className="mt-4 pt-4 border-t border-white/20">
+                If the news is right, a full tank goes{' '}
+                <span className="lowercase">
+                  <Change amount={impact.fullTankDelta} upTo={upTo[fuel]} onBoard />
+                </span>{' '}
+                on Tuesday.
+              </p>
+            )}
           </div>
-
-          {hasOutlook && (
-            <p className="p-3 rounded-lg bg-sky-950/45 border border-sky-500/35 text-xs sm:text-sm text-sky-100">
-              {impact.recommendation}
-            </p>
-          )}
         </div>
       </div>
     </section>

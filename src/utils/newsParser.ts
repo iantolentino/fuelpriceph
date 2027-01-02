@@ -267,6 +267,86 @@ function extractGeneralPesoPerLiter(text: string): number | null {
   return Number.isFinite(n) && n > 0 && n <= 20 ? n : null;
 }
 
+/** Articles about the next Tuesday change: published from the latest Thursday on. */
+function sinceThursday(headlines: NewsHeadline[], now: Date): NewsHeadline[] {
+  const manilaToday = new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
+  const today = Date.parse(`${manilaToday}T00:00:00Z`);
+  const sinceTuesday = (new Date(today).getUTCDay() - 2 + 7) % 7;
+  const thursday = today - (sinceTuesday - 2) * 86_400_000;
+  return headlines.filter((h) => headlineTime(h) >= thursday);
+}
+
+// Prefer established Philippine news outlets when picking the article an amount comes from.
+const TRUSTED_SOURCE =
+  /inquirer|philstar|gma|abs-cbn|news\.abs|philippine news agency|pna|manila bulletin|mb\.com|rappler|businessworld|businessmirror|manila times|daily tribune|sunstar|ptv|department of energy|doe/i;
+
+export interface FuelOutlook {
+  direction: 'up' | 'down';
+  /** Pesos per liter as stated in the article, or null when none is stated. */
+  amount: number | null;
+  upTo: boolean;
+  /** The article it was taken from. */
+  from: NewsHeadline | null;
+}
+
+type FuelClaim = Omit<FuelOutlook, 'from'>;
+
+/** Reads gasoline and diesel separately, e.g. "Rollback for diesel, P2 hike for gasoline". */
+export function readHeadlineClaims(title: string): { gasoline?: FuelClaim; diesel?: FuelClaim } {
+  // "after two rollbacks" is about earlier weeks.
+  const text = title.toLowerCase().split(/\s+after\s+/)[0];
+  const result: { gasoline?: FuelClaim; diesel?: FuelClaim } = {};
+  let waiting: Array<'gasoline' | 'diesel'> = [];
+  for (const clause of text.split(/[,;:]\s|\s(?:as|while|but)\s/)) {
+    const fuels: Array<'gasoline' | 'diesel'> = [];
+    if (/\bgasoline\b|\bgas prices?\b/.test(clause)) fuels.push('gasoline');
+    if (/\bdiesel\b/.test(clause)) fuels.push('diesel');
+    if (fuels.length === 0 && /\b(fuel|oil|pump) prices?\b|\bfuel (hike|rollback)/.test(clause) && !/\bmixed\b/.test(clause)) {
+      fuels.push('gasoline', 'diesel');
+    }
+    const down = /\b(rollbacks?|cuts?|drops?|falls?|falling|decreases?|lower|cheaper|slash\w*|declines?|bawas|tapyas)\b/.test(clause);
+    const up = /\b(hikes?|increases?|rises?|rising|higher|surges?|climbs?|dagdag|umento)\b/.test(clause);
+    const direction =
+      up && down ? null : up ? 'up' : down ? 'down' : /\bdown\b/.test(clause) ? 'down' : /\bup\b(?!\s+to)/.test(clause) ? 'up' : null;
+    if (!direction) {
+      // "Gasoline, diesel hike looms": the direction comes in the next part.
+      if (!up && !down) waiting.push(...fuels);
+      continue;
+    }
+    const m = clause.match(/(?:\bp|₱|php)\s*([0-9]+(?:\.[0-9]+)?)/);
+    const n = m ? Number(m[1]) : NaN;
+    const amount = n > 0 && n <= 20 ? n : null;
+    for (const fuel of fuels) {
+      result[fuel] ??= { direction, amount, upTo: /up to\s+(?:p|₱|php)/.test(clause) };
+    }
+    if (fuels.length) for (const fuel of waiting) result[fuel] ??= { direction, amount: null, upTo: false };
+    waiting = [];
+  }
+  return result;
+}
+
+/** What this week's articles expect for each fuel next Tuesday. Null when they disagree or say nothing. */
+export function outlookByFuel(
+  headlines: NewsHeadline[],
+  now: Date
+): { gasoline: FuelOutlook | null; diesel: FuelOutlook | null } {
+  const unique = [...new Map(headlines.map((h) => [normalizeTitleKey(h.title), h])).values()];
+  const recent = sinceThursday(unique, now).sort(
+    (a, b) =>
+      Number(TRUSTED_SOURCE.test(b.source)) - Number(TRUSTED_SOURCE.test(a.source)) || headlineTime(b) - headlineTime(a)
+  );
+  const claims = recent.map((from) => ({ from, claim: readHeadlineClaims(from.title) }));
+  const pick = (fuel: 'gasoline' | 'diesel'): FuelOutlook | null => {
+    const all = claims.flatMap(({ from, claim }) => (claim[fuel] ? [{ ...claim[fuel], from }] : []));
+    const ups = all.filter((c) => c.direction === 'up').length;
+    if (ups * 2 === all.length) return null;
+    const direction = ups * 2 > all.length ? 'up' : 'down';
+    const agreeing = all.filter((c) => c.direction === direction);
+    return agreeing.find((c) => c.amount !== null) ?? agreeing[0];
+  };
+  return { gasoline: pick('gasoline'), diesel: pick('diesel') };
+}
+
 export function summarizeHeadlinesDirection(headlines: NewsHeadline[], now?: Date): {
   direction: PriceDirection;
   confidence: 'high' | 'moderate' | 'low';
@@ -288,14 +368,7 @@ export function summarizeHeadlinesDirection(headlines: NewsHeadline[], now?: Dat
 
   // Prices change every Tuesday and the news recaps that change until Wednesday.
   // Only articles from Thursday on are about the next change; before that there is no outlook.
-  let recent = unique;
-  if (now) {
-    const manilaToday = new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
-    const today = Date.parse(`${manilaToday}T00:00:00Z`);
-    const sinceTuesday = (new Date(today).getUTCDay() - 2 + 7) % 7;
-    const thursday = today - (sinceTuesday - 2) * 86_400_000;
-    recent = unique.filter((h) => headlineTime(h) >= thursday);
-  }
+  const recent = now ? sinceThursday(unique, now) : unique;
 
   let upCount = 0;
   let downCount = 0;
@@ -315,11 +388,9 @@ export function summarizeHeadlinesDirection(headlines: NewsHeadline[], now?: Dat
   let generalFrom: NewsHeadline | null = null;
   if (direction !== 'hold') {
     const sign = direction === 'up' ? 1 : -1;
-    // Prefer established Philippine news outlets when picking the article an amount comes from.
-    const trusted = /inquirer|philstar|gma|abs-cbn|news\.abs|philippine news agency|pna|manila bulletin|mb\.com|rappler|businessworld|businessmirror|manila times|daily tribune|sunstar|ptv|department of energy|doe/i;
     const ordered = [
-      ...recent.filter((h) => trusted.test(h.source)),
-      ...recent.filter((h) => !trusted.test(h.source)),
+      ...recent.filter((h) => TRUSTED_SOURCE.test(h.source)),
+      ...recent.filter((h) => !TRUSTED_SOURCE.test(h.source)),
     ];
     for (const h of ordered) {
       if (h.signal !== direction) continue;

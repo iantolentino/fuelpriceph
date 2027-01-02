@@ -1,20 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CommuterCalculator } from './components/CommuterCalculator';
-import { ForecastPanel } from './components/ForecastPanel';
-import { FuelPriceStrip } from './components/FuelPriceStrip';
+import { Footer } from './components/Footer';
 import { Header } from './components/Header';
-import { LiteFuelView } from './components/LiteFuelView';
-import { RightSidebar } from './components/RightSidebar';
+import { NewsSection } from './components/NewsSection';
+import { PriceBoard } from './components/PriceBoard';
 import type {
   CityFuelEntry,
-  FuelKind,
   LiveFuelResult,
   NationalBenchmark,
   PriceAnnouncement,
   ProviderPreference,
-  ViewMode,
-  WorkspacePage,
 } from './types/fuel';
+import { outlookByFuel, type FuelOutlook } from './utils/newsParser';
 
 interface CityIndex {
   cities: CityFuelEntry[];
@@ -65,21 +62,34 @@ export default function App() {
 
   if (!index) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-slate-950 text-slate-300 px-4 text-center">
-        {loadError ? (
-          <>
-            <p>Couldn't load DOE prices.</p>
-            <button
-              onClick={() => void loadCities()}
-              className="rounded-lg bg-amber-400 px-4 py-2 font-semibold text-slate-950"
-            >
-              Try again
-            </button>
-          </>
-        ) : (
-          <p className="animate-pulse">Loading prices…</p>
-        )}
-      </div>
+      <>
+        <Header />
+        <main className="bg-sign text-tar">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-8 lg:pt-8 min-h-[36rem] grid lg:grid-cols-2 gap-x-14 gap-y-6 content-start">
+            {loadError ? (
+              <div role="alert">
+                <h1 className="text-4xl font-extrabold">Prices didn't load</h1>
+                <p className="mt-2">DOE's website may be slow right now.</p>
+                <button
+                  type="button"
+                  onClick={() => void loadCities()}
+                  className="mt-5 min-h-12 px-6 font-semibold bg-tar text-white rounded-lg"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : (
+              <>
+                <h1 role="status" className="text-4xl sm:text-5xl font-extrabold">
+                  Getting DOE prices…
+                </h1>
+                <div className="h-96 bg-tar rounded-2xl animate-pulse" aria-hidden="true" />
+              </>
+            )}
+          </div>
+          <div className="road" aria-hidden="true" />
+        </main>
+      </>
     );
   }
 
@@ -94,14 +104,6 @@ function Dashboard({ initialIndex }: { initialIndex: CityIndex }) {
     initialCities.find((c) => c.id === 'r3-angeles') ??
     initialCities[0];
 
-  const [viewMode, setViewMode] = useState<ViewMode>(() => {
-    try {
-      return window.localStorage.getItem('fuelpriceph:viewMode') === 'lite' ? 'lite' : 'detailed';
-    } catch {
-      return 'detailed';
-    }
-  });
-  const [activePage, setActivePage] = useState<WorkspacePage>('forecast');
   const [index, setIndex] = useState<CityIndex>(initialIndex);
   const phCities = index.cities;
   const [apiKeys, setApiKeys] = useState(() => ({
@@ -109,7 +111,6 @@ function Dashboard({ initialIndex }: { initialIndex: CityIndex }) {
     groq: readStorage('fuelpriceph:key:groq'),
   }));
   const [selectedCityId, setSelectedCityId] = useState<string>(DEFAULT_CITY.id);
-  const [selectedFuel, setSelectedFuel] = useState<FuelKind>('unleaded');
   const [provider, setProvider] = useState<ProviderPreference>('rss');
 
   const [liveResult, setLiveResult] = useState<LiveFuelResult | null>(null);
@@ -163,15 +164,25 @@ function Dashboard({ initialIndex }: { initialIndex: CityIndex }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCity.id, provider, apiKeys]);
 
-  // Pump prices always come from the city's DOE report, never from the news or an AI.
-  const activePrices = selectedCity.prices;
-  const forecast = liveResult?.forecast ?? selectedCity.forecast;
-  const known = forecast.deltaKnown;
-  const nextWeekDeltas = {
-    diesel: known?.diesel ? forecast.estimatedDeltaPhp.diesel : 0,
-    unleaded: known?.unleaded ? forecast.estimatedDeltaPhp.unleaded : 0,
-    premium: known?.premium ? forecast.estimatedDeltaPhp.premium : 0,
-  };
+  const topicFeeds = liveResult?.topicFeeds ?? [];
+  const headlines = liveResult?.headlines?.length ? liveResult.headlines : selectedCity.forecast.newsHeadlines;
+  const isAi = Boolean(liveResult && liveResult.providerUsed !== 'rss-live');
+  const outlook = useMemo(() => {
+    if (!isAi || !liveResult) {
+      return outlookByFuel([...headlines, ...topicFeeds.flatMap((t) => t.items)], new Date());
+    }
+    const { direction, deltaKnown, estimatedDeltaPhp } = liveResult.forecast;
+    const fromAi = (known: boolean | undefined, amount: number): FuelOutlook | null => {
+      const dir = known && amount !== 0 ? (amount > 0 ? 'up' : 'down') : direction;
+      return dir === 'hold' ? null : { direction: dir, amount: known ? Math.abs(amount) || null : null, upTo: false, from: null };
+    };
+    return {
+      gasoline: fromAi(deltaKnown?.unleaded, estimatedDeltaPhp.unleaded),
+      diesel: fromAi(deltaKnown?.diesel, estimatedDeltaPhp.diesel),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveResult, selectedCity]);
+  const signed = (o: FuelOutlook | null) => (o?.amount ? (o.direction === 'up' ? o.amount : -o.amount) : 0);
 
   async function fetchLivePrices(queryToFetch: string, forceRefresh = false) {
     const trimmed = queryToFetch.trim();
@@ -221,131 +232,58 @@ function Dashboard({ initialIndex }: { initialIndex: CityIndex }) {
     void fetchLivePrices(city.city, false);
   }
 
-  function handleChangeViewMode(nextMode: ViewMode) {
-    setViewMode(nextMode);
-    try {
-      window.localStorage.setItem('fuelpriceph:viewMode', nextMode);
-    } catch {
-      // Ignore storage failures in restricted contexts
-    }
-  }
-
-  const priceStrip = (
-    <FuelPriceStrip
-      city={selectedCity}
-      announcements={index.announcements}
-      nearby={phCities.filter((c) => c.province === selectedCity.province && c.id !== selectedCity.id)}
-      onSelectCity={handleSelectCity}
-      benchmark={index.nationalBenchmark}
-      selectedFuel={selectedFuel}
-      onSelectFuel={setSelectedFuel}
-    />
-  );
-
   return (
-    <div id="top" className="min-h-screen lg:h-screen flex flex-col bg-slate-950 text-slate-100">
-      <Header
-        viewMode={viewMode}
-        onChangeViewMode={handleChangeViewMode}
-        activePage={activePage}
-        onSelectPage={setActivePage}
-      />
-
-      {viewMode === 'lite' ? (
-        <main className="flex-1 min-h-0 max-w-[1440px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-4">
-          <LiteFuelView cities={phCities} selectedCity={selectedCity} onSelectCity={handleSelectCity}>
-            {priceStrip}
-          </LiteFuelView>
-        </main>
-      ) : (
-        <main className="flex-1 min-h-0 max-w-[1440px] w-full mx-auto px-3 sm:px-5 lg:px-6 py-3 flex flex-col lg:flex-row gap-3.5 lg:gap-4 lg:overflow-hidden">
-
-        {/* Center Workspace: Three-Part Pump Breakdown FIRST on Mobile, Tablet & Desktop */}
-        <div className="order-1 lg:order-2 flex-1 min-w-0 min-h-0 flex flex-col gap-3.5 lg:gap-4 lg:overflow-hidden">
-          {priceStrip}
-
-          {/* Compact Mobile & Tablet Workspace Switcher right below the 3-Part Pump Breakdown */}
-          <div
-            role="tablist"
-            aria-label="Switch dashboard view"
-            className="lg:hidden grid grid-cols-2 gap-1 p-1 bg-slate-900 border border-slate-800 rounded-xl shrink-0"
-          >
-            {(
-              [
-                { id: 'forecast', label: 'News' },
-                { id: 'calculator', label: 'Fuel Budget' },
-              ] as const
-            ).map((tab) => {
-              const active = activePage === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setActivePage(tab.id)}
-                  className={`min-h-[44px] px-2 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap text-center cursor-pointer ${
-                    active
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="lg:flex-1 lg:min-h-0">
-            {activePage === 'forecast' && (
-              <ForecastPanel
-                forecast={forecast}
-                isAi={Boolean(liveResult && liveResult.providerUsed !== 'rss-live')}
-                headlines={
-                  liveResult?.headlines?.length
-                    ? liveResult.headlines
-                    : selectedCity.forecast.newsHeadlines
-                }
-                topicFeeds={liveResult?.topicFeeds ?? []}
-                isLoading={isFetchingLive}
-              />
-            )}
-
-            {activePage === 'calculator' && (
-              <CommuterCalculator
-                prices={activePrices}
-                deltas={nextWeekDeltas}
-                selectedFuel={selectedFuel}
-                onSelectFuel={setSelectedFuel}
-              />
-            )}
-
-          </div>
-        </div>
-
-        <RightSidebar
+    <div id="top">
+      <Header />
+      <main>
+        <PriceBoard
           cities={phCities}
-          activeCityId={selectedCity.id}
+          city={selectedCity}
+          announcements={index.announcements}
+          benchmark={index.nationalBenchmark}
           onSelectCity={handleSelectCity}
-          provider={provider}
-          onChangeProvider={(nextProvider) => {
-            setProvider(nextProvider);
-            setLiveNotice(null);
+          onRefresh={() => void fetchLivePrices(selectedCity.city, true)}
+          isRefreshing={isFetchingLive}
+        />
+        {liveNotice && (
+          <div role="alert" className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 flex items-center justify-between gap-4">
+            <p className="font-semibold">{liveNotice}</p>
+            <button type="button" onClick={() => setLiveNotice(null)} className="min-h-11 underline shrink-0">
+              Close
+            </button>
+          </div>
+        )}
+        <NewsSection
+          outlook={outlook}
+          isAi={isAi}
+          headlines={headlines}
+          topicFeeds={topicFeeds}
+          isLoading={isFetchingLive}
+        />
+        <CommuterCalculator
+          cityName={selectedCity.city}
+          prices={selectedCity.prices}
+          deltas={{ diesel: signed(outlook.diesel), unleaded: signed(outlook.gasoline), premium: signed(outlook.gasoline) }}
+          upTo={{
+            diesel: Boolean(outlook.diesel?.upTo),
+            unleaded: Boolean(outlook.gasoline?.upTo),
+            premium: Boolean(outlook.gasoline?.upTo),
           }}
-          apiKeys={apiKeys}
-          onChangeApiKey={(which, key) => {
-            writeStorage(`fuelpriceph:key:${which}`, key);
-            setApiKeys((prev) => ({ ...prev, [which]: key }));
-          }}
-          serverCaps={serverCaps}
-          onRefreshLive={() => void fetchLivePrices(selectedCity.city, true)}
-          isFetchingLive={isFetchingLive}
-          liveNotice={liveNotice}
-          onDismissNotice={() => setLiveNotice(null)}
         />
       </main>
-      )}
-
+      <Footer
+        provider={provider}
+        onChangeProvider={(next) => {
+          setProvider(next);
+          setLiveNotice(null);
+        }}
+        apiKeys={apiKeys}
+        onChangeApiKey={(which, key) => {
+          writeStorage(`fuelpriceph:key:${which}`, key);
+          setApiKeys((prev) => ({ ...prev, [which]: key }));
+        }}
+        serverCaps={serverCaps}
+      />
     </div>
   );
 }

@@ -1,93 +1,19 @@
 import React from 'react';
-import type { ViewMode, WorkspacePage } from '../types/fuel';
 
-interface HeaderProps {
-  viewMode: ViewMode;
-  onChangeViewMode: (mode: ViewMode) => void;
-  activePage: WorkspacePage;
-  onSelectPage: (page: WorkspacePage) => void;
-}
-
-export const Header: React.FC<HeaderProps> = ({
-  viewMode,
-  onChangeViewMode,
-  activePage,
-  onSelectPage,
-}) => {
-  return (
-    <header className="h-14 shrink-0 bg-slate-950/95 text-slate-100 border-b border-slate-800">
-      <div className="max-w-[1440px] mx-auto h-full px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sm:gap-6">
-        <a
-          href="#top"
-          onClick={(e) => {
-            e.preventDefault();
-            onSelectPage('forecast');
-          }}
-          className="font-display text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
-        >
-          FuelPricePH
+export const Header: React.FC = () => (
+  <header className="on-sign bg-sign text-tar">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-3 flex items-center justify-between gap-4">
+      <a href="/" className="min-h-11 inline-flex items-center text-lg font-extrabold">
+        FuelPricePH
+      </a>
+      <nav aria-label="Sections" className="flex gap-4 sm:gap-6 font-semibold">
+        <a href="#news" className="min-h-11 inline-flex items-center underline-offset-4 hover:underline">
+          News
         </a>
-
-        {viewMode === 'detailed' && (
-          <nav
-            aria-label="Primary navigation"
-            className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-300"
-          >
-            <button
-              type="button"
-              onClick={() => onSelectPage('forecast')}
-              className={`hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activePage === 'forecast' ? 'text-amber-300 underline' : ''
-              }`}
-            >
-              News
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectPage('calculator')}
-              className={`hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activePage === 'calculator' ? 'text-amber-300 underline' : ''
-              }`}
-            >
-              Fuel Budget
-            </button>
-          </nav>
-        )}
-
-        <div className="flex items-center gap-2 shrink-0">
-          <div
-            role="group"
-            aria-label="Display mode"
-            className="inline-flex items-center p-0.5 bg-slate-900 border border-slate-700 rounded-lg"
-          >
-            <button
-              type="button"
-              aria-pressed={viewMode === 'lite'}
-              onClick={() => onChangeViewMode('lite')}
-              className={`min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                viewMode === 'lite'
-                  ? 'bg-amber-400 text-slate-950'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              Simple
-            </button>
-            <button
-              type="button"
-              aria-pressed={viewMode === 'detailed'}
-              onClick={() => onChangeViewMode('detailed')}
-              className={`min-h-[34px] px-2.5 sm:px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
-                viewMode === 'detailed'
-                  ? 'bg-amber-400 text-slate-950'
-                  : 'text-slate-300 hover:text-white'
-              }`}
-            >
-              Detailed
-            </button>
-          </div>
-
-        </div>
-      </div>
-    </header>
-  );
-};
+        <a href="#budget" className="min-h-11 inline-flex items-center underline-offset-4 hover:underline">
+          Budget
+        </a>
+      </nav>
+    </div>
+  </header>
+);

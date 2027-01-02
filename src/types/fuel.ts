@@ -127,10 +127,6 @@ export interface CityFuelEntry extends CityInfo {
   forecast: FuelForecast;
 }
 
-export type WorkspacePage = 'forecast' | 'calculator';
-
-export type ViewMode = 'lite' | 'detailed';
-
 export type ProviderPreference = 'rss' | 'gemini' | 'groq' | 'auto';
 
 export interface LiveFuelResult {

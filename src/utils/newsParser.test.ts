@@ -6,6 +6,8 @@ import {
   isFuelRelevantTitle,
   NEWS_TOPIC_DEFINITIONS,
   parseGoogleNewsRss,
+  outlookByFuel,
+  readHeadlineClaims,
   summarizeHeadlinesDirection,
 } from './newsParser';
 
@@ -122,4 +124,30 @@ test('summarizeHeadlinesDirection ignores recaps of this Tuesday\'s change', () 
   const fresh = { title: 'Fuel rollback next week', source: 'B', url: 'https://b', publishedAt: 'Jan 1, 2027', signal: 'down' as const };
   assert.equal(summarizeHeadlinesDirection([recap], wednesday).direction, 'hold');
   assert.equal(summarizeHeadlinesDirection([recap, fresh], new Date('2027-01-02T05:00:00Z')).direction, 'down');
+});
+
+test('readHeadlineClaims keeps gasoline and diesel apart (real headlines)', () => {
+  const read = (title: string) => {
+    const { gasoline: g, diesel: d } = readHeadlineClaims(title);
+    return [g && [g.direction, g.amount, g.upTo], d && [d.direction, d.amount, d.upTo]];
+  };
+  assert.deepEqual(read('Rollback for diesel, P2 hike for gasoline expected Jan. 5'), [['up', 2, false], ['down', null, false]]);
+  assert.deepEqual(read('Gasoline prices to rise, diesel to drop by up to ₱2 per liter in the first week of 2027'), [['up', null, false], ['down', 2, true]]);
+  assert.deepEqual(read('Gasoline may rise by ₱2 a liter on January 5 as diesel falls'), [['up', 2, false], ['down', null, false]]);
+  assert.deepEqual(read('OIL PRICE WATCH: Gasoline, diesel hike looms in last week of December'), [['up', null, false], ['up', null, false]]);
+  assert.deepEqual(read('Fuel prices slightly rise on December 29 after two rollbacks'), [['up', null, false], ['up', null, false]]);
+  assert.deepEqual(read('Mixed fuel price adjustments expected in Philippines'), [undefined, undefined]);
+  assert.deepEqual(read('DOE: ‘Worst is over’ as crude falls below $80 per barrel'), [undefined, undefined]);
+});
+
+test('outlookByFuel takes amounts from an article and stays empty when reports are split', () => {
+  const h = (title: string, source = 'Inquirer.net') => ({ title, source, url: title, publishedAt: 'Jan 2, 2027', signal: 'hold' as const });
+  const now = new Date('2027-01-02T05:00:00Z');
+  const mixed = outlookByFuel([h('Higher gas prices seen next week; rollback for diesel'), h('Rollback for diesel, P2 hike for gasoline expected Jan. 5')], now);
+  assert.equal(mixed.gasoline?.direction, 'up');
+  assert.equal(mixed.gasoline?.amount, 2);
+  assert.equal(mixed.diesel?.direction, 'down');
+  assert.equal(mixed.diesel?.amount, null);
+  assert.equal(outlookByFuel([h('Diesel hike looms'), h('Diesel rollback looms')], now).diesel, null);
+  assert.equal(outlookByFuel([h('Diesel hike looms')], new Date('2027-01-06T05:00:00Z')).diesel, null);
 });
