@@ -27,7 +27,9 @@ Live site: https://fuelpriceph.vercel.app
 | Next-week outlook and news | Google News RSS (Inquirer, Philstar, GMA, ABS-CBN, PNA and others) |
 | Optional AI summary | Gemini or Groq, only when an API key is set |
 
-No mock prices are used. If DOE's newest report leaves a city out, the app uses the most recent earlier DOE report that includes it and labels the week. Data is cached for 10 minutes.
+No mock prices are used. If DOE's newest report leaves a city out, the app uses the most recent earlier DOE report that includes it and labels the week. A few DOE pages are scanned images, so those prices are copied by hand into `src/data/scannedReadings.ts` with a link to the report. Data is cached for 10 minutes.
+
+Each build also saves a dated copy of the prices. Visitors see it, with a note, when the live prices are slow or DOE's site is down. It is not used once it is 8 days old.
 
 ## Tech stack
 
@@ -56,7 +58,7 @@ npx tsc --noEmit
 
 ## Deploy
 
-Pushing to `main` deploys to Vercel. Build settings are in `vercel.json`.
+Pushing to `main` deploys to Vercel. The build (`npm run build`) saves the current prices, then builds the site. Build settings are in `vercel.json`.
 
 ## Project structure
 
@@ -64,10 +66,13 @@ Pushing to `main` deploys to Vercel. Build settings are in `vercel.json`.
 api/index.ts                  Vercel serverless entry
 server.ts                     Express app and API routes
 src/server/liveLuzonService.ts  DOE and news fetching, caching
+src/server/pdfText.ts         Reads text from the PDFs
 src/utils/doePdfParser.ts     DOE PDF discovery and parsing
+src/utils/doeAnnouncement.ts  DOE weekly price change
 src/utils/newsParser.ts       Headline classification and outlook
 src/utils/fuelCalculations.ts Budget calculator
 src/components/               UI components
+scripts/snapshot.ts           Saves prices with each build
 ```
 
 ## Disclaimer
