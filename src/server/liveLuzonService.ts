@@ -3,8 +3,9 @@ import { SCANNED_READINGS } from '../data/scannedReadings.js';
 import type {
   CityFuelEntry,
   NewsHeadline,
-  NewsTopicGroup,
+  NewsTopic,
   PriceAnnouncement,
+  PriceIndex,
 } from '../types/fuel.js';
 import { discoverFuelReleaseLinks, parseDoeAnnouncement } from '../utils/doeAnnouncement.js';
 import {
@@ -18,24 +19,7 @@ import {
   parseGlobalPetrolPricesHtml,
 } from '../utils/doePdfParser.js';
 import { extractPdfTokens } from './pdfText.js';
-import {
-  NEWS_TOPIC_DEFINITIONS,
-  parseGoogleNewsRss,
-  summarizeHeadlinesDirection,
-} from '../utils/newsParser.js';
-
-export interface LiveLuzonSnapshot {
-  cities: CityFuelEntry[];
-  doePeriodLabel: string;
-  liveMatchedCount: number;
-  announcements: PriceAnnouncement[];
-  nationalBenchmark: {
-    dateLabel: string;
-    gasoline: number | null;
-    diesel: number | null;
-  } | null;
-  syncedAt: string;
-}
+import { NEWS_TOPICS, parseGoogleNewsRss } from '../utils/newsParser.js';
 
 const NCR_SPECS: CityMatcherSpec[] = [
   { id: 'ncr-quezon-city', cityRegex: /Quezon\s*City/i },
@@ -97,13 +81,7 @@ const MINDANAO_SPECS: CityMatcherSpec[] = [
   { id: 'r13-surigao', cityRegex: /Surigao\s*City/i },
 ];
 
-// PH oil firms apply weekly pump adjustments every Tuesday at 6 AM.
-const NEXT_ADJUSTMENT = 'Next Tuesday, 6:00 AM';
-
 const CACHE_TTL_MS = 10 * 60 * 1000; // Auto-refresh every 10 minutes
-let cachedSnapshot: { data: LiveLuzonSnapshot; expiresAt: number } | null = null;
-let inFlightSnapshot: Promise<LiveLuzonSnapshot> | null = null;
-
 async function fetchWithTimeout(url: string, timeoutMs = 8000): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -158,7 +136,7 @@ async function fetchDoeAnnouncements(): Promise<PriceAnnouncement[]> {
   return newestFirst.filter((a, n) => a.startIso !== newestFirst[n - 1]?.startIso);
 }
 
-async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
+async function fetchSnapshot(): Promise<PriceIndex> {
   const listing = (region: string) =>
     fetchTextSafe(`https://doe.gov.ph/data-and-prices/liquid-fuels/retail-pump-prices/${region}-pump-prices`);
   const southLuzon = listing('south-luzon');
@@ -176,27 +154,20 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
     fetchTextSafe('https://www.globalpetrolprices.com/Philippines/gasoline_prices/'),
     fetchTextSafe('https://www.globalpetrolprices.com/Philippines/diesel_prices/'),
     fetchDoeAnnouncements(),
-    // News about next week's price change drives the forecast
-    fetchForecastSignalHeadlines(),
   ]);
 
   const parsedByCityId: Record<string, ParsedDoeCityFuel & { weekEnd: number; url: string }> = {};
-  let latestPeriodLabel = '';
-  let latestTs = 0;
+
+  let doeReachable = false;
 
   // Newest report first. A city missing from it (DOE sometimes skips a province for a week)
   // falls back to the most recent older DOE report that has it, labeled with that report's week.
   // ponytail: checks up to 3 reports per region; widen if DOE skips cities for longer.
   await Promise.all(
     pdfJobs.map(async (job) => {
-      // Newest report across ALL regions, not whichever region finished downloading first.
       const html = await job.html;
       const infos = html ? discoverDoePdfUrls(html, job.only) : [];
-      const top = infos[0];
-      if (top && top.timestamp > latestTs) {
-        latestTs = top.timestamp;
-        latestPeriodLabel = top.periodLabel;
-      }
+      if (infos.length > 0) doeReachable = true;
       let remaining = job.specs;
       for (const info of infos.slice(0, 3)) {
         // A city already read by eye gains nothing from that week's report or an older one.
@@ -220,7 +191,7 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
     })
   );
 
-  if (latestTs > 0) {
+  if (doeReachable) {
     const toRow = ([min, max, common]: [number, number, number | null]): ParsedFuelRow => ({
       min,
       max,
@@ -241,30 +212,11 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
     }
   }
 
-  const [gppGasHtml, gppDieselHtml, announcements, signalHeadlines] = await others;
+  const [gppGasHtml, gppDieselHtml, announcements] = await others;
   const gasBench = gppGasHtml ? parseGlobalPetrolPricesHtml(gppGasHtml) : null;
   const dieselBench = gppDieselHtml ? parseGlobalPetrolPricesHtml(gppDieselHtml) : null;
-  const quickHeadlines = signalHeadlines.slice(0, 5);
-  const quickForecast =
-    signalHeadlines.length > 0 ? summarizeHeadlinesDirection(signalHeadlines, new Date()) : null;
-
-  const liveMatchedCount = Object.keys(parsedByCityId).length;
-  const doePeriodLabel = latestPeriodLabel ? `DOE ${latestPeriodLabel}` : 'DOE Reference';
-
-  const noNewsForecast = {
-    direction: 'hold' as const,
-    confidence: 'low' as const,
-    confidencePercent: 0,
-    estimatedDeltaPhp: { diesel: 0, unleaded: 0, premium: 0 },
-    deltaKnown: { diesel: false, unleaded: false, premium: false },
-    deltaSources: [],
-    summary: 'No recent Philippine fuel price news found, so no forecast is available yet.',
-    drivers: [],
-    newsHeadlines: [],
-  };
-
   // Only cities with prices parsed from the latest DOE report are returned.
-  // The city list file supplies names, aliases and station brands only, never prices.
+  // The city list file supplies names only, never prices.
   const cities: CityFuelEntry[] = PH_CITY_FUEL_DATA.filter((entry) => parsedByCityId[entry.id]).map((entry) => {
     const live = parsedByCityId[entry.id];
     const diesel = live.diesel.common;
@@ -289,20 +241,6 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
           premium: live.premium.commonReported,
         },
       },
-      forecast: quickForecast
-        ? {
-            effectiveWindow: NEXT_ADJUSTMENT,
-            direction: quickForecast.direction,
-            confidence: quickForecast.confidence,
-            confidencePercent: quickForecast.confidencePercent,
-            estimatedDeltaPhp: quickForecast.estimatedDeltaPhp,
-            deltaKnown: quickForecast.deltaKnown,
-            deltaSources: quickForecast.deltaSources,
-            summary: quickForecast.summary,
-            drivers: quickForecast.drivers,
-            newsHeadlines: quickHeadlines,
-          }
-        : { effectiveWindow: NEXT_ADJUSTMENT, ...noNewsForecast },
     };
   });
 
@@ -317,136 +255,55 @@ async function fetchLiveDoeLuzonSnapshotUncached(): Promise<LiveLuzonSnapshot> {
 
   return {
     cities,
-    doePeriodLabel,
-    liveMatchedCount,
     announcements,
     nationalBenchmark,
     syncedAt: new Date().toISOString(),
   };
 }
 
-export async function getLiveDoeLuzonSnapshot(forceRefresh = false): Promise<LiveLuzonSnapshot> {
-  if (forceRefresh && !inFlightSnapshot) {
-    if (cachedSnapshot) cachedSnapshot.expiresAt = 0;
-  }
-  if (cachedSnapshot && Date.now() < cachedSnapshot.expiresAt) {
-    return cachedSnapshot.data;
-  }
-  if (!inFlightSnapshot) {
-    inFlightSnapshot = fetchLiveDoeLuzonSnapshotUncached()
+/** Runs `load` at most once per 10 minutes and keeps the last good result when it comes back empty. */
+function cached<T>(load: () => Promise<T>, isGood: (data: T) => boolean): () => Promise<T> {
+  let last: { data: T; expiresAt: number } | null = null;
+  let inFlight: Promise<T> | null = null;
+  return () => {
+    if (last && Date.now() < last.expiresAt) return Promise.resolve(last.data);
+    inFlight ??= load()
       .then((data) => {
-        inFlightSnapshot = null;
-        // DOE's site is down: keep serving the last good prices, which carry their own week label.
-        if (data.liveMatchedCount === 0 && cachedSnapshot && cachedSnapshot.data.liveMatchedCount > 0) {
-          cachedSnapshot.expiresAt = Date.now() + 60_000;
-          return cachedSnapshot.data;
-        }
-        cachedSnapshot = {
-          data,
-          expiresAt: Date.now() + (data.liveMatchedCount > 0 ? CACHE_TTL_MS : 60_000),
+        const good = isGood(data);
+        // The source is down: try again in a minute. DOE prices carry their own week label.
+        last = {
+          data: good || !last ? data : last.data,
+          expiresAt: Date.now() + (good ? CACHE_TTL_MS : 60_000),
         };
-        return data;
+        return last.data;
       })
-      .catch((err) => {
-        inFlightSnapshot = null;
-        throw err;
+      .finally(() => {
+        inFlight = null;
       });
-  }
-  return inFlightSnapshot;
-}
-
-/**
- * Up to ~30 recent Philippine news headlines about next week's pump price change
- * (hikes and rollbacks), used only to compute the forecast.
- */
-export async function fetchForecastSignalHeadlines(): Promise<NewsHeadline[]> {
-  const queries = [
-    'Philippines fuel price hike next week when:7d',
-    'Philippines fuel price rollback next week when:7d',
-    'oil price adjustment next week diesel gasoline Philippines when:7d',
-  ];
-  const results = await Promise.all(
-    queries.map(async (q) => {
-      const xml = await fetchTextSafe(
-        `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-PH&gl=PH&ceid=PH:en`,
-        5500
-      );
-      return xml ? parseGoogleNewsRss(xml, 12, 'adjustments') : [];
-    })
-  );
-  return results.flat();
-}
-
-export async function fetchTopicFuelNews(
-  locationQuery: string,
-  perTopicCount = 5
-): Promise<{ topicFeeds: NewsTopicGroup[]; combinedHeadlines: NewsHeadline[] }> {
-  const fetchRssItems = async (
-    query: string,
-    limit: number,
-    topicId: NewsTopicGroup['id']
-  ): Promise<NewsHeadline[]> => {
-    const url = `https://news.google.com/rss/search?q=${encodeURIComponent(
-      query
-    )}&hl=en-PH&gl=PH&ceid=PH:en`;
-    const xml = await fetchTextSafe(url, 5500);
-    if (!xml) return [];
-    return parseGoogleNewsRss(xml, limit, topicId);
+    return inFlight;
   };
+}
 
-  const topicFeeds = await Promise.all(
-    NEWS_TOPIC_DEFINITIONS.map(async (topic): Promise<NewsTopicGroup> => {
-      const primaryItems = await fetchRssItems(
-        topic.buildQuery(locationQuery),
-        8,
-        topic.id
-      );
+export const getLiveDoeLuzonSnapshot = cached(fetchSnapshot, (data) => data.cities.length > 0);
 
-      if (primaryItems.length >= perTopicCount) {
-        return {
-          id: topic.id,
-          label: topic.label,
-          description: topic.description,
-          items: primaryItems.slice(0, perTopicCount),
-        };
-      }
+const NEWS_PER_TOPIC = 5;
 
-      const fallbackItems = await fetchRssItems(topic.fallbackQuery, 10, topic.id);
-      const merged = [...primaryItems];
-      const seen = new Set(primaryItems.map((i) => i.title.toLowerCase()));
-      for (const item of fallbackItems) {
-        const key = item.title.toLowerCase();
-        if (!seen.has(key)) {
-          seen.add(key);
-          merged.push(item);
+async function searchNews(query: string): Promise<NewsHeadline[]> {
+  const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-PH&gl=PH&ceid=PH:en`;
+  return parseGoogleNewsRss(await fetchTextSafe(url, 5500), 10);
+}
+
+export const getFuelNews = cached(
+  () =>
+    Promise.all(
+      NEWS_TOPICS.map(async ({ id, query, fallbackQuery }): Promise<NewsTopic> => {
+        const items = await searchNews(query);
+        if (items.length < NEWS_PER_TOPIC) {
+          const seen = new Set(items.map((i) => i.title.toLowerCase()));
+          items.push(...(await searchNews(fallbackQuery)).filter((i) => !seen.has(i.title.toLowerCase())));
         }
-        if (merged.length >= perTopicCount) break;
-      }
-
-      return {
-        id: topic.id,
-        label: topic.label,
-        description: topic.description,
-        items: merged.slice(0, perTopicCount),
-      };
-    })
-  );
-
-  // Merge newest primary headlines across topics for forecast consensus & overview
-  const combinedHeadlines: NewsHeadline[] = [];
-  const seenTitles = new Set<string>();
-  for (const group of topicFeeds) {
-    for (const item of group.items) {
-      const key = item.title.toLowerCase();
-      if (!seenTitles.has(key)) {
-        seenTitles.add(key);
-        combinedHeadlines.push(item);
-      }
-    }
-  }
-
-  return {
-    topicFeeds,
-    combinedHeadlines: combinedHeadlines.slice(0, 12),
-  };
-}
+        return { id, items: items.slice(0, NEWS_PER_TOPIC) };
+      })
+    ),
+  (topics) => topics.some((t) => t.items.length > 0)
+);

@@ -25,7 +25,6 @@ Live site: https://fuelpriceph.vercel.app
 | Weekly change | DOE press releases (doe.gov.ph) | 
 | National cross-check | GlobalPetrolPrices |
 | Next-week outlook and news | Google News RSS (Inquirer, Philstar, GMA, ABS-CBN, PNA and others) |
-| Optional AI summary | Gemini or Groq, only when an API key is set |
 
 No mock prices are used. If DOE's newest report leaves a city out, the app uses the most recent earlier DOE report that includes it and labels the week. A few DOE pages are scanned images, so those prices are copied by hand into `src/data/scannedReadings.ts` with a link to the report. Data is cached for 10 minutes.
 
@@ -47,12 +46,12 @@ npm run dev
 
 The app runs at http://localhost:3000.
 
-Optional: copy `.env.example` to `.env.local` and set `GEMINI_API_KEY` or `GROQ_API_KEY` to enable the AI forecast option. The app works without them.
+No API keys or accounts are needed. The app does not use AI.
 
 ## Tests
 
 ```bash
-npx tsx --test src/utils/*.test.ts
+npm test
 npx tsc --noEmit
 ```
 

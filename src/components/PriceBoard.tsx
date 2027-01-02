@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, MapPin, RefreshCw } from 'lucide-react';
+import { ChevronRight, MapPin } from 'lucide-react';
 import { ISLAND_GROUPS } from '../data/luzonFuelData';
 import type { CityFuelEntry, FuelKind, NationalBenchmark, PriceAnnouncement } from '../types/fuel';
 import { changeSinceReport } from '../utils/doeAnnouncement';
@@ -12,8 +12,6 @@ interface PriceBoardProps {
   announcements: PriceAnnouncement[];
   benchmark: NationalBenchmark | null;
   onSelectCity: (city: CityFuelEntry) => void;
-  onRefresh: () => void;
-  isRefreshing: boolean;
   /** Shown while the prices are a saved copy. */
   note: string | null;
 }
@@ -30,8 +28,6 @@ export const PriceBoard: React.FC<PriceBoardProps> = ({
   announcements,
   benchmark,
   onSelectCity,
-  onRefresh,
-  isRefreshing,
   note,
 }) => {
   const { prices } = city;
@@ -39,6 +35,8 @@ export const PriceBoard: React.FC<PriceBoardProps> = ({
   const change = changeSinceReport(announcements, prices.weekEndIso);
   const nearby = cities.filter((c) => c.province === city.province && c.id !== city.id);
   const signLink = 'text-tar';
+  const isSingle = (kind: FuelKind) => prices[`${kind}Range`][0] === prices[`${kind}Range`][1];
+  const allSingle = FUELS.every(({ kind }) => isSingle(kind));
 
   return (
     <section aria-labelledby="prices-heading" className="on-sign bg-sign text-tar">
@@ -109,7 +107,7 @@ export const PriceBoard: React.FC<PriceBoardProps> = ({
                     <dd className="col-span-2 mt-1.5 flex flex-wrap justify-between gap-x-4 text-sm text-board-muted">
                       <span className="num">
                         {min === max
-                          ? 'Only price reported'
+                          ? !allSingle && 'Only price reported'
                           : reported
                             ? `Stations: ${min.toFixed(2)} to ${max.toFixed(2)}`
                             : 'Lowest to highest station'}
@@ -125,6 +123,11 @@ export const PriceBoard: React.FC<PriceBoardProps> = ({
                 );
               })}
             </dl>
+            {allSingle && (
+              <p className="py-3 border-t border-white/20 text-sm text-board-muted">
+                DOE's report has only one price per fuel here.
+              </p>
+            )}
           </div>
           <div className="hidden lg:flex flex-1 min-h-8 justify-between px-16" aria-hidden="true">
             <span className="w-5 bg-tar" />
@@ -195,15 +198,6 @@ export const PriceBoard: React.FC<PriceBoardProps> = ({
                 </SourceLink>
               </span>
             )}
-            <button
-              type="button"
-              disabled={isRefreshing}
-              onClick={onRefresh}
-              className="inline-flex items-center gap-1.5 min-h-11 font-semibold underline underline-offset-2"
-            >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
-              {isRefreshing ? 'Updating…' : 'Refresh'}
-            </button>
             <span role="status" className="font-semibold">
               {note}
             </span>
